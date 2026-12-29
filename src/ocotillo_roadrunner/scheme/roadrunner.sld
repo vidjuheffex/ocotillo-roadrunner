@@ -82,13 +82,20 @@
       (host:static-route (require-string "static-route" prefix)
                          (require-string "static-route" directory)))
 
-    ;;> Create an independent application from a list of routes. The optional maximum
-    ;;> request body size is in bytes and defaults to 1048576.
-    (define make-app
+    (define make-app-from-list
       (case-lambda
-        ((routes) (make-app routes 1048576))
+        ((routes) (make-app-from-list routes 1048576))
         ((routes max-body-bytes)
          (host:make-app (list->python-list routes) max-body-bytes))))
+
+    ;;> Create an application from zero or more routes in declaration order.
+    ;;> Alternatively, pass a list of routes followed by an optional request
+    ;;> body limit in bytes (default 1048576).
+    (define (make-app . routes)
+      (if (and (pair? routes) (list? (car routes)))
+          (apply make-app-from-list routes)
+          (make-app-from-list routes)))
+
     ;;> Run the application on Uvicorn until shutdown. The default host and port
     ;;> are 127.0.0.1 and 8000. Handlers run synchronously on the server thread.
     (define serve

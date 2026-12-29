@@ -52,6 +52,24 @@ class HttpTests(unittest.TestCase):
         """)
         cls.client = TestClient(cls.app, raise_server_exceptions=False)
 
+    def test_variadic_routes(self):
+        self.assertEqual(TestClient(scheme("(make-app)")).get("/").status_code, 404)
+        single = scheme('(make-app (get "/" (lambda (r) (text-response "ok"))))')
+        self.assertEqual(TestClient(single).get("/").text, "ok")
+        app = scheme("""
+          (define (handler r) (text-response "home"))
+          (define (hello-handler r) (text-response (request-path-param r "name")))
+          (define (echo-handler r) (text-response (request-body-text r)))
+          (make-app
+            (get "/" handler)
+            (get "/hello/{name}" hello-handler)
+            (post "/echo" echo-handler))
+        """)
+        with TestClient(app) as client:
+            self.assertEqual(client.get("/").text, "home")
+            self.assertEqual(client.get("/hello/Ada").text, "Ada")
+            self.assertEqual(client.post("/echo", content="hello").text, "hello")
+
     def test_sxml(self):
         reply = self.client.get("/")
         self.assertEqual(reply.status_code, 200)

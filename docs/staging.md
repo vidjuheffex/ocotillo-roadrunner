@@ -21,14 +21,13 @@ in SXML.
 
 (serve
   (make-app
-    (list
-      (client-route welcome)
-      (get "/" (lambda (request)
-        (sxml-response
-          `(html (body
-             (p (@ (id "message")))
-             ,(client-script welcome
-                (or (request-query-param request "name") "Welcome"))))))))))
+    (client-route welcome)
+    (get "/" (lambda (request)
+      (sxml-response
+        `(html (body
+           (p (@ (id "message")))
+           ,(client-script welcome
+              (or (request-query-param request "name") "Welcome")))))))))
 ```
 
 The path expression runs on the server. The macro quotes the remaining

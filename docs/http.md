@@ -2,8 +2,20 @@
 
 ## Applications and routes
 
-- `(make-app routes [max-body-bytes])`: creates an independent application
-  from a proper list of routes. The request body limit defaults to 1 MiB.
+Pass routes directly to `make-app` in matching order.
+
+```scheme
+(define app
+  (make-app
+    (get "/" handler)
+    (get "/hello/{name}" hello-handler)
+    (post "/echo" echo-handler)))
+```
+
+An empty `(make-app)` has no routes. For a computed list or a custom
+request body limit, use `(make-app routes)` or `(make-app routes max-body-bytes)`.
+The default limit is 1 MiB.
+
 - `(route method path handler)`: an uppercase HTTP method string, a URL path
   pattern, and an ordinary one-argument Scheme procedure returning a response.
   `get`, `post`, `put`, `patch` and `delete` take just the path and handler.

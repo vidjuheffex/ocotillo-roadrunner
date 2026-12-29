@@ -9,8 +9,8 @@ Ocotillo's existing SXML serializer.
 
 (serve
   (make-app
-    (list (get "/" (lambda (request)
-                    (sxml-response '(html (body (h1 "Hello from Scheme")))))))))
+    (get "/" (lambda (request)
+              (sxml-response '(html (body (h1 "Hello from Scheme"))))))))
 ```
 
 ## Using Roadrunner
