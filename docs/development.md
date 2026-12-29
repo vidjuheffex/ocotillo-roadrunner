@@ -1,0 +1,69 @@
+# Testing and releases
+
+Use uv, Make and Python 3.12–3.14. From a checkout run
+`uv sync --locked`. The library is discovered through the
+`ocotillo.library_sources` entry point; no extra search path is required
+in a consumer project.
+
+| Command | Result |
+| --- | --- |
+| `make test` | Ruff and HTTP integration tests |
+| `make demo` | Start the Scheme example on loopback |
+| `make reference` | Generate the API from Scheme exports and Scribble comments |
+| `make docs` | Strict MkDocs build in `web/dist` |
+| `make docs-serve` | Preview the manual locally |
+| `make dist` | Build the source archive and wheel |
+| `make check-wheel` | Install the wheel outside the checkout and run HTTP tests |
+| `make check` | Run tests, docs build and installed-wheel checks |
+
+Document public Scheme bindings in `;;>` Scribble comments immediately
+before definitions. The reference is regenerated with `ocotillo docs`,
+not edited by hand. Use manual guides for examples and architectural
+boundaries.
+
+## Configure publishing once
+
+Select GitHub Actions as the repository's Pages source in
+[Settings → Pages](https://github.com/vidjuheffex/ocotillo-roadrunner/settings/pages).
+The CI workflow builds the site on pull requests and deploys only after
+successful checks on main. No PyPI release is needed for documentation changes.
+
+Create the repository's `pypi` environment with appropriate protections.
+Before the first tag, register a pending trusted publisher in
+[PyPI publishing settings](https://pypi.org/manage/account/publishing/).
+
+| Field | Value |
+| --- | --- |
+| PyPI project | `ocotillo-roadrunner` |
+| Owner | `vidjuheffex` |
+| Repository | `ocotillo-roadrunner` |
+| Workflow | `release.yml` |
+| Environment | `pypi` |
+
+No long-lived PyPI token is needed. Configure these settings before pushing a release tag.
+
+## Preview and release
+
+Keep a nonempty `## Unreleased` section in
+[CHANGELOG.md](https://github.com/vidjuheffex/ocotillo-roadrunner/blob/main/CHANGELOG.md).
+The unpublished version is 0.0.0, so the first minor release will be 0.1.0.
+
+From a clean, synchronized main branch with passing CI:
+
+```sh
+git switch main
+git pull --ff-only
+make release-minor ARGS=--dry-run
+make release-minor
+```
+
+The preview does not change files or refs. The release command updates the
+version and lockfile, moves the Unreleased notes into a dated version
+section, commits, creates an annotated tag and pushes both refs atomically.
+`ARGS=--no-push` creates local refs only. Later releases use
+`make release-patch`, `make release-minor` or `make release-major`.
+
+The tag workflow checks the tag and notes, runs tests and the strict docs
+build, builds and tests the installed wheel, creates a GitHub Release with
+the artifacts, then publishes those same artifacts to PyPI using trusted
+publishing. Retry a failed publish job to reuse the built distributions.

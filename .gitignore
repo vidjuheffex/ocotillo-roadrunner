@@ -1,0 +1,10 @@
+.venv/
+.scheme-build/
+__pycache__/
+*.egg-info/
+dist/
+build/
+.ruff_cache/
+/web/dist/
+/docs/api-reference.md
+.DS_Store

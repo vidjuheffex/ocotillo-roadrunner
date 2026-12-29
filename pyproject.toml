@@ -1,0 +1,40 @@
+[project]
+name = "ocotillo-roadrunner"
+version = "0.0.0"
+description = "Scheme-native HTTP applications and SXML responses for Ocotillo"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.16"
+dependencies = [
+    "ocotillo-scheme>=0.15.14",
+    "starlette>=0.49.1,<2",
+    "uvicorn>=0.34,<1",
+]
+
+[project.urls]
+Documentation = "https://vidjuheffex.github.io/ocotillo-roadrunner/"
+Repository = "https://github.com/vidjuheffex/ocotillo-roadrunner"
+Changelog = "https://github.com/vidjuheffex/ocotillo-roadrunner/blob/main/CHANGELOG.md"
+
+[project.entry-points."ocotillo.library_sources"]
+roadrunner = "ocotillo_roadrunner.scheme"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ocotillo_roadrunner = ["scheme/*.sld"]
+
+[tool.ocotillo]
+library-path = ["src/ocotillo_roadrunner/scheme"]
+
+[dependency-groups]
+dev = ["httpx>=0.28,<1", "ruff>=0.15.12"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]
