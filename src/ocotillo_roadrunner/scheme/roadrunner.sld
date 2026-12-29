@@ -1,12 +1,14 @@
-;;> Server-side HTTP applications, routing and SXML rendering for Ocotillo.
+;;> HTTP applications, SXML rendering and browser Scheme for Ocotillo.
 (define-library (roadrunner)
-  (export make-app route get post put patch delete static-route serve
+  (export client-module compile-client-module client-route client-script
+          make-app route get post put patch delete static-route serve
           request-method request-path request-path-param
           request-query-values request-query-param
           request-header-values request-header
           request-body request-body-text
           make-response text-response sxml-response)
-  (import (scheme base) (scheme case-lambda)
+  (import (scheme base) (scheme case-lambda) (scheme write)
+          (prefix (only ocotillo_roadrunner.staging compile-client) host:)
           (only (ocotillo python) list->python-list python-list->list make-tuple)
           (only (sxml serializer) srl:sxml->html-noindent)
           (prefix (only ocotillo_roadrunner.transport
@@ -18,6 +20,45 @@
   (begin
     (define (require-string who value)
       (if (string? value) value (error who "expected a string" value)))
+
+    (define-record-type <client>
+      (make-client path response)
+      client?
+      (path client-path)
+      (response client-response))
+
+    ;;> Compile literal Scheme forms as an independent browser program at
+    ;;> \var{path}. Server bindings are unavailable. Declare imports explicitly.
+    (define-syntax client-module
+      (syntax-rules ()
+        ((_ path form ...)
+         (compile-client-module path '(form ...)))))
+
+    ;;> Compile a list of trusted program datums once for \var{path}.
+    ;;> Additional strings are Scheme library search directories.
+    (define (compile-client-module path forms . roots)
+      (let ((out (open-output-string))
+            (url (string-copy (require-string "client-module" path))))
+        (for-each (lambda (form) (write form out) (newline out)) forms)
+        (make-client url
+          (make-response 200 '(("Content-Type" . "text/javascript; charset=utf-8"))
+            (host:compile-client url (get-output-string out)
+              (list->python-list
+                (map (lambda (root) (require-string "library root" root)) roots)))))))
+
+    ;;> Return a GET route serving the precompiled module, with HEAD support.
+    (define (client-route module)
+      (get (client-path module) (lambda (request) (client-response module))))
+
+    ;;> Return an external module script as SXML. An optional initial string
+    ;;> is serialized as the \code{data-initial} attribute.
+    (define client-script
+      (case-lambda
+        ((module)
+         `(script (@ (type "module") (src ,(string-copy (client-path module)))) ""))
+        ((module initial)
+         `(script (@ (type "module") (src ,(string-copy (client-path module)))
+                     (data-initial ,(require-string "client-script" initial))) ""))))
 
     ;;> Create a route for uppercase HTTP method \var{method} and URL path pattern \var{path}.
     ;;> Call \var{handler} with one request; it must return a response.
