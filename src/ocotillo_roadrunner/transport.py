@@ -1,0 +1,209 @@
+"""Private ASGI transport for the (roadrunner) Scheme library."""
+
+from dataclasses import dataclass
+from pathlib import Path
+from re import fullmatch
+
+import uvicorn
+from starlette.applications import Starlette
+from starlette.convertors import PathConvertor, StringConvertor
+from starlette.exceptions import HTTPException
+from starlette.requests import ClientDisconnect, Request
+from starlette.responses import Response
+from starlette.routing import Mount, Route, compile_path
+from starlette.staticfiles import StaticFiles
+
+
+def _token(value):
+    return fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", value) is not None
+
+
+@dataclass(frozen=True)
+class Incoming:
+    request: Request
+    body: bytes
+
+
+@dataclass(frozen=True)
+class Outgoing:
+    status: int
+    headers: tuple
+    body: bytes
+
+
+@dataclass(frozen=True)
+class Handler:
+    method: str
+    path: str
+    procedure: object
+
+
+@dataclass(frozen=True)
+class Static:
+    prefix: str
+    directory: Path
+
+
+def make_route(method, path, procedure):
+    method, path = str(method), str(path)
+    if not _token(method) or method != method.upper():
+        raise ValueError("route: expected an uppercase HTTP method")
+    if not path.startswith("/") or "?" in path or "#" in path:
+        raise ValueError("route: expected an absolute URL path pattern")
+    try:
+        _, _, converters = compile_path(path)
+    except (AssertionError, ValueError) as exc:
+        raise ValueError(f"route: invalid path pattern {path!r}") from exc
+    if any(not isinstance(c, (StringConvertor, PathConvertor))
+           for c in converters.values()):
+        raise ValueError("route: only string and path parameters are supported")
+    return Handler(method, path, procedure)
+
+
+def static_route(prefix, directory):
+    prefix, directory = str(prefix), Path(str(directory)).resolve(strict=True)
+    if (not prefix.startswith("/") or prefix == "/" or prefix.endswith("/")
+            or any(c in prefix for c in "{}?#")):
+        raise ValueError("static-route: expected a non-root literal URL prefix without trailing slash")
+    if not directory.is_dir():
+        raise ValueError("static-route: expected an existing directory")
+    return Static(prefix, directory)
+
+
+def make_response(status, headers, body):
+    if type(status) is not int or not 200 <= status <= 599:
+        raise ValueError("make-response: expected a final HTTP status (200–599)")
+    body = bytes(body) if isinstance(body, bytearray) else str(body).encode("utf-8")
+    if status in (204, 205, 304) and body:
+        raise ValueError("make-response: this status does not allow a response body")
+    fields = []
+    for name, value in headers:
+        name, value = str(name).lower(), str(value)
+        if not _token(name):
+            raise ValueError("make-response: invalid HTTP header name")
+        if name in {"content-length", "transfer-encoding", "connection", "keep-alive",
+                    "upgrade", "trailer", "te", "proxy-connection"}:
+            raise ValueError(f"make-response: transport controls {name}")
+        if any(ord(c) < 32 and c != "\t" or ord(c) == 127 for c in value):
+            raise ValueError("make-response: invalid HTTP header value")
+        try:
+            fields.append((name.encode("ascii"), value.encode("latin-1")))
+        except UnicodeEncodeError as exc:
+            raise ValueError("make-response: headers must be Latin-1 encodable") from exc
+    if sum(name == b"content-type" for name, _ in fields) > 1:
+        raise ValueError("make-response: duplicate Content-Type")
+    return Outgoing(status, tuple(fields), body)
+
+
+def request_method(incoming):
+    return incoming.request.method
+
+
+def request_path(incoming):
+    return incoming.request.scope["path"]
+
+
+def request_path_param(incoming, name):
+    return incoming.request.path_params.get(str(name), False)
+
+
+def request_query_values(incoming, name):
+    return incoming.request.query_params.getlist(str(name))
+
+
+def request_header_values(incoming, name):
+    return incoming.request.headers.getlist(str(name))
+
+
+def request_body(incoming):
+    return bytearray(incoming.body)
+
+
+def request_body_text(incoming):
+    return incoming.body.decode("utf-8")
+
+
+async def _read_body(request, limit):
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > limit:
+            raise HTTPException(413, "Request body too large")
+        body.extend(chunk)
+    return bytes(body)
+
+
+def _endpoint(methods, limit):
+    async def dispatch(request):
+        method = request.method
+        handler = methods.get(method)
+        if handler is None and method == "HEAD":
+            handler = methods.get("GET")
+        if handler is None:
+            # Starlette ordinarily catches this before calling the endpoint.
+            raise HTTPException(405)
+        try:
+            body = await _read_body(request, limit)
+        except ClientDisconnect:
+            return Response(status_code=400)
+        result = handler(Incoming(request, body))
+        if not isinstance(result, Outgoing):
+            raise TypeError("Roadrunner handler must return a response")
+        response = Response(result.body, status_code=result.status)
+        response.raw_headers.extend(result.headers)
+        return response
+    return dispatch
+
+
+class Application:
+    """ASGI application; HEAD sends headers but never a response body."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        async def send_head(message):
+            if message["type"] == "http.response.body":
+                message = {**message, "body": b""}
+            await send(message)
+        await self.app(scope, receive, send_head if scope.get("method") == "HEAD" else send)
+
+
+def make_app(routes, limit):
+    if type(limit) is not int or limit < 0:
+        raise ValueError("make-app: body limit must be a nonnegative exact integer")
+    # Group identical patterns so method rejection has a complete Allow header.
+    patterns = {}
+    ordered = []
+    static_prefixes = set()
+    for spec in routes:
+        if isinstance(spec, Handler):
+            if spec.path not in patterns:
+                patterns[spec.path] = {}
+                ordered.append(spec.path)
+            methods = patterns[spec.path]
+            if spec.method in methods:
+                raise ValueError(f"make-app: duplicate route {spec.method} {spec.path}")
+            methods[spec.method] = spec.procedure
+        elif isinstance(spec, Static):
+            if spec.prefix in static_prefixes:
+                raise ValueError(f"make-app: duplicate static prefix {spec.prefix}")
+            static_prefixes.add(spec.prefix)
+            ordered.append(spec)
+        else:
+            raise TypeError("make-app: expected route or static-route")
+    compiled = []
+    for spec in ordered:
+        if isinstance(spec, Static):
+            compiled.append(Mount(spec.prefix, app=StaticFiles(directory=spec.directory)))
+        else:
+            methods = patterns[spec]
+            compiled.append(Route(spec, _endpoint(methods, limit), methods=list(methods)))
+    return Application(Starlette(routes=compiled, debug=False))
+
+
+def serve(app, host, port):
+    if not isinstance(app, Application):
+        raise TypeError("serve: expected an application")
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError("serve: expected port in 1–65535")
+    uvicorn.run(app, host=str(host), port=port, workers=1, proxy_headers=False)
