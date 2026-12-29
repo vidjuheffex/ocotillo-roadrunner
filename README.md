@@ -24,7 +24,8 @@ From this checkout with uv and Python 3.12–3.14:
 make demo
 ```
 
-Open http://127.0.0.1:8000.
+Open http://127.0.0.1:8000. For a [browser Scheme example](docs/staging.md),
+run `uv run ocotillo examples/counter.scm` instead.
 
 ```scheme
 (import (scheme base) (roadrunner))

@@ -67,3 +67,15 @@ The tag workflow checks the tag and notes, runs tests and the strict docs
 build, builds and tests the installed wheel, creates a GitHub Release with
 the artifacts, then publishes those same artifacts to PyPI using trusted
 publishing. Retry a failed publish job to reuse the built distributions.
+
+## Browser checks
+
+Install Node for the module tests in `make test`. CI also runs the following
+against a real loopback server. The script reports cold application startup,
+module size and elapsed time for 100 in-process GETs. These measurements
+are informational.
+
+```sh
+uv run --locked --with playwright playwright install chromium
+uv run --locked --with playwright python tests/browser.py
+```

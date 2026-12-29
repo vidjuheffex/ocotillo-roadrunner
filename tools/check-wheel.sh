@@ -8,7 +8,7 @@ test -f "$PWD/dist/ocotillo_roadrunner-$version.tar.gz"
 test -f "$wheel"
 consumer=$(mktemp -d)
 trap 'rm -rf "$consumer"' EXIT
-cp -R tests "$consumer/"
+cp -R tests examples "$consumer/"
 unset OCOTILLO_LIBRARY_PATH PYTHONPATH
 export UV_PYTHON="$project_python"
 cd "$consumer"

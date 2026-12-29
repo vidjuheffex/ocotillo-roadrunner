@@ -1,0 +1,2 @@
+include examples/*.scm
+include tests/browser.py

@@ -32,6 +32,12 @@ jobs:
           require-checksums: true
           python-version: ${{ matrix.python }}
       - run: make test
+      - name: Exercise browser Scheme and measure startup and delivery
+        if: matrix.python == '3.12'
+        run: |
+          node --version
+          uv run --locked --with playwright playwright install --with-deps chromium
+          uv run --locked --with playwright python tests/browser.py
 
   docs:
     name: Build documentation

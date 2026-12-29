@@ -72,7 +72,7 @@ Phase 4.1 is a server-side Python-target library. The ASGI application can
 also be hosted by Python ASGI tooling; the built-in server runs one worker.
 Handlers run synchronously on the server event-loop thread. Blocking operations
 block other requests in that process; cooperative Scheme suspension, streaming
-request/response APIs, worker management, WebSockets, client compilation,
+request/response APIs, worker management, WebSockets,
 RPC, reactive DOM and unified builds are intentionally not implemented here.
 Use an external reverse proxy for TLS/public deployment, configure proxy
 trust explicitly, and supervise/restart server processes as appropriate.

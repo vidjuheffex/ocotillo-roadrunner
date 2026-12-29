@@ -20,4 +20,4 @@ Ocotillo's existing SXML serializer.
 - [API reference](api-reference.md) is generated from the library's Scribble comments.
 - [Testing and releases](development.md) describes local checks and distribution.
 
-Roadrunner is a server-side library. Browser-side Scheme and unified client/server builds are planned separately.
+Browser scripting is optional. See [Server and browser Scheme](staging.md) for a clickable counter.
