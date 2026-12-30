@@ -4,6 +4,7 @@
 
 ### Added
 
+- Accept routes directly in `make-app` while preserving list and body limit calls.
 - Compile browser Scheme at startup with `client-module` and `compile-client-module`,
   serve ES modules with `client-route` and pass initial text via `client-script`.
 - Require ocotillo-scheme 0.16.1 or newer.

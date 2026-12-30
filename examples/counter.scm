@@ -16,16 +16,15 @@
 
 (define app
   (make-app
-    (list
-      (client-route counter)
-      (get "/"
-        (lambda (request)
-          (sxml-response
-            `(html
-               (head (title "Counter"))
-               (body
-                 (button (@ (id "counter")) "0")
-                 ,(client-script counter
-                    (or (request-query-param request "label") "Clicks"))))))))))
+    (client-route counter)
+    (get "/"
+      (lambda (request)
+        (sxml-response
+          `(html
+             (head (title "Counter"))
+             (body
+               (button (@ (id "counter")) "0")
+               ,(client-script counter
+                  (or (request-query-param request "label") "Clicks")))))))))
 
 (serve app)

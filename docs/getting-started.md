@@ -14,19 +14,18 @@ Open http://127.0.0.1:8000 or try `curl http://127.0.0.1:8000/hello/Scheme`.
 
 (define app
   (make-app
-    (list
-      (get "/"
-        (lambda (request)
-          (sxml-response
-            '(html (head (title "Roadrunner"))
-                   (body (h1 "Hello from Scheme"))))))
-      (get "/hello/{name}"
-        (lambda (request)
-          (sxml-response
-            `(html (body (h1 "Hello, " ,(request-path-param request "name")))))))
-      (post "/echo"
-        (lambda (request)
-          (text-response (request-body-text request)))))))
+    (get "/"
+      (lambda (request)
+        (sxml-response
+          '(html (head (title "Roadrunner"))
+                 (body (h1 "Hello from Scheme"))))))
+    (get "/hello/{name}"
+      (lambda (request)
+        (sxml-response
+          `(html (body (h1 "Hello, " ,(request-path-param request "name")))))))
+    (post "/echo"
+      (lambda (request)
+        (text-response (request-body-text request))))))
 
 (serve app)
 ```
