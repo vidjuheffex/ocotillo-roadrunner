@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0 - 2026-12-30
+
 ### Added
 
 - Use Ocotillo CSS styles directly in class attributes, combine conditional
