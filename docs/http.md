@@ -84,8 +84,9 @@ Roadrunner runs server handlers on the Python target. The ASGI application can
 also be hosted by Python ASGI tooling; the built-in server runs one worker.
 Handlers run synchronously on the server event-loop thread. Blocking operations
 block other requests in that process; cooperative Scheme suspension, streaming
-request/response APIs, worker management, WebSockets,
-reactive DOM and unified builds are intentionally not implemented here.
+request/response APIs, worker management, WebSockets and
+reactive DOM remain outside this API. See [Build and deploy](deployment.md)
+for precompiled applications.
 Use an external reverse proxy for TLS/public deployment, configure proxy
 trust explicitly, and supervise/restart server processes as appropriate.
 No Ocotillo compiler, runtime or performance targets are changed.

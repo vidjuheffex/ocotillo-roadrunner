@@ -72,7 +72,9 @@ publishing. Retry a failed publish job to reuse the built distributions.
 
 Install Node for the module tests in `make test`. CI also runs the following
 against a real loopback server. The script reports cold application startup,
-module size and elapsed time for 100 in-process GETs. These measurements
+module size and elapsed time for 100 in-process GETs. It also builds the
+greeting example, measures launch through the first HTTP response and
+exercises the packaged RPC client in Chromium. These measurements
 are informational.
 
 ```sh

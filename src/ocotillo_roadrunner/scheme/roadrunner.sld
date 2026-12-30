@@ -12,11 +12,11 @@
   (import (scheme base) (scheme case-lambda) (scheme char) (scheme write)
           (only (srfi 180) json-write)
           (prefix (only ocotillo_roadrunner.rpc service-name service-route) host:)
-          (prefix (only ocotillo_roadrunner.staging compile-client) host:)
+          (prefix (only ocotillo_roadrunner.staging compile-client client-url) host:)
           (only (ocotillo python) list->python-list python-list->list make-tuple)
           (only (sxml serializer) srl:sxml->html-noindent)
           (prefix (only ocotillo_roadrunner.transport
-                        make-app make-route static-route serve page-url
+                        make-app make-route static-route serve page-url module-route
                         request-method request-path request-path-param
                         request-query-values request-header-values
                         request-body request-body-text make-response)
@@ -265,9 +265,10 @@
       (make-app (apply append (map routes items))))
 
     (define-record-type <client>
-      (make-client path response)
+      (make-client path url response)
       client?
       (path client-path)
+      (url client-url)
       (response client-response))
 
     ;;> Compile literal Scheme forms as an independent browser program at
@@ -279,28 +280,30 @@
 
     ;;> Compile a list of trusted program datums once for \var{path}.
     ;;> Additional strings are Scheme library search directories.
+    ;;> Production builds supply the compiled module at startup.
     (define (compile-client-module path forms . roots)
       (let ((out (open-output-string))
             (url (string-copy (require-string "client-module" path))))
         (for-each (lambda (form) (write form out) (newline out)) forms)
-        (make-client url
-          (make-response 200 '(("Content-Type" . "text/javascript; charset=utf-8"))
-            (host:compile-client url (get-output-string out)
-              (list->python-list
-                (map (lambda (root) (require-string "library root" root)) roots)))))))
+        (let ((code (host:compile-client url (get-output-string out)
+                      (list->python-list
+                        (map (lambda (root) (require-string "library root" root)) roots)))))
+          (make-client url (host:client-url url)
+            (make-response 200 '(("Content-Type" . "text/javascript; charset=utf-8")) code)))))
 
     ;;> Return a GET route serving the precompiled module, with HEAD support.
     (define (client-route module)
-      (get (client-path module) (lambda (request) (client-response module))))
+      (host:module-route (client-path module) (client-url module) (client-response module)))
 
     ;;> Return an external module script as SXML. An optional initial string
-    ;;> is serialized as the \code{data-initial} attribute.
+    ;;> is serialized as the \code{data-initial} attribute. Packaged applications
+    ;;> use the content-hashed URL.
     (define client-script
       (case-lambda
         ((module)
-         `(script (@ (type "module") (src ,(string-copy (client-path module)))) ""))
+         `(script (@ (type "module") (src ,(string-copy (client-url module)))) ""))
         ((module initial)
-         `(script (@ (type "module") (src ,(string-copy (client-path module)))
+         `(script (@ (type "module") (src ,(string-copy (client-url module)))
                      (data-initial ,(require-string "client-script" initial))) ""))))
 
     ;;> Create a route for uppercase HTTP method \var{method} and URL path pattern \var{path}.
@@ -320,7 +323,7 @@
     ;;> Create a DELETE route.
     (define (delete path handler) (route "DELETE" path handler))
     ;;> Serve files under literal URL \var{prefix} from an existing local \var{directory}.
-    ;;> Paths escaping the root are not served.
+    ;;> Paths escaping the root are not served. Builds copy the mounted directory.
     (define (static-route prefix directory)
       (host:static-route (require-string "static-route" prefix)
                          (require-string "static-route" directory)))

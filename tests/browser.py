@@ -1,14 +1,17 @@
 """Exercise the example over TCP in Chromium and measure staging and delivery."""
 
 import socket
+import tempfile
 import threading
 import time
 from contextlib import closing
+from pathlib import Path
 from urllib.parse import urlencode
 
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
 from starlette.testclient import TestClient
+from test_build import EXAMPLES, command, free_port, running, wait_for
 from test_rpc import greeting_app
 from test_staging import URL, counter_app
 
@@ -29,6 +32,29 @@ def main():
 
     check_browser(app, check_counter)
     check_browser(greeting_app(), check_greeting)
+    check_production()
+
+
+def check_production():
+    """Exercise the installed builder and launcher from a different directory."""
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        start = time.perf_counter()
+        command(root, "build", EXAMPLES / "greeting.scm", "-o", "site")
+        print(f"Greeting build: {time.perf_counter() - start:.3f}s")
+        port = free_port()
+        origin = f"http://127.0.0.1:{port}"
+        start = time.perf_counter()
+        with running(root, "serve", "site", "--port", str(port)) as process:
+            wait_for(origin, b"/_rr/index.", process)
+            print(
+                f"Production launch to first response: {time.perf_counter() - start:.3f}s"
+            )
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page()
+                check_greeting(page, origin)
+                browser.close()
 
 
 def check_greeting(page, origin):

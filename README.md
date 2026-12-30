@@ -50,6 +50,18 @@ a service and a browser event handler](docs/rpc.md).
 (serve app)
 ```
 
+## Build and run
+
+```sh
+uv run roadrunner dev examples/greeting.scm
+# Stop the development server before launching the packaged app.
+uv run roadrunner build examples/greeting.scm -o build/greeting
+uv run roadrunner serve build/greeting
+```
+
+Building runs application initialization. See [Build and deploy](docs/deployment.md)
+for the artifact layout, static mounts and runtime requirements.
+
 After the first PyPI release, install with `uv add ocotillo-roadrunner`.
 The package advertises `(roadrunner)` through Ocotillo's installed library
 discovery mechanism; consumers need no custom library paths.
