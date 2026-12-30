@@ -14,6 +14,8 @@ from pathlib import Path
 
 import ocotillo
 
+from .urls import SiteURLs
+
 current = ContextVar("roadrunner_deployment", default=None)
 
 
@@ -43,7 +45,10 @@ def _check_public(directory, names):
 class Deployment:
     """A single build or launch, scoped to the compiled entry point."""
 
-    def __init__(self, root, *, building=False, library_path=()):
+    exporting = False
+
+    def __init__(self, root, *, building=False, library_path=(), urls=None):
+        self.urls = urls or SiteURLs()
         self.root = root
         self.building = building
         self.library_path = library_path

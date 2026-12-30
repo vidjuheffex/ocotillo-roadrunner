@@ -14,4 +14,4 @@ export UV_PYTHON="$project_python"
 cd "$consumer"
 # Test the bare wheel import, then exercise the same HTTP integration suite.
 uv run --isolated --with "$wheel" python -c 'import ocotillo; assert ocotillo.eval("(import (scheme base) (roadrunner)) (text-response \"hello\")").body == b"hello"'
-uv run --isolated --with "$wheel" --with 'httpx>=0.28,<1' python -m unittest discover -s tests -v
+uv run --isolated --with "$wheel" --with 'ocotillo-roadrunner[content]' --with 'httpx>=0.28,<1' python -m unittest discover -s tests -v

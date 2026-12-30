@@ -7,6 +7,8 @@ import tempfile
 import threading
 import time
 from contextlib import closing
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -44,6 +46,7 @@ def main():
     check_packaged(EXAMPLES / "forms.scm", check_forms)
     check_packaged(EXAMPLES / "score.scm", check_score)
     if args.reactive:
+        check_static_export()
         check_issues()
         check_view_bundle()
         check_navigation()
@@ -469,6 +472,43 @@ def check_packaged(example, check, before=None):
                     page.goto(origin)
                 check(first, second)
                 browser.close()
+
+
+def check_static_export():
+    """Serve nested project sites from disk with no application server."""
+    with tempfile.TemporaryDirectory() as temp, sync_playwright() as playwright:
+        root = Path(temp)
+        for name in ("site", "navigation"):
+            command(root, "export", EXAMPLES / f"{name}.scm",
+                    "--base-path", f"/{name}", "-o", name)
+        handler = partial(SimpleHTTPRequestHandler, directory=root)
+        with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                origin = f"http://127.0.0.1:{server.server_port}"
+                browser = playwright.chromium.launch()
+                page = browser.new_page()
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.goto(origin + "/site/")
+                expect(page.locator("script")).to_have_count(0)
+                expect(page.locator("body")).to_have_css("color", "rgb(36, 61, 51)")
+                page.get_by_text("First light").click()
+                expect(page).to_have_url(origin + "/site/notes/first-light/")
+                page.get_by_text("Field notes").click()
+                expect(page).to_have_url(origin + "/site/")
+                page.goto(origin + "/navigation/")
+                page.get_by_text("Home 0").click()
+                expect(page.get_by_text("Home 1")).to_be_visible()
+                page.get_by_role("link", name="Notes").click()
+                page.get_by_label("Draft").fill("Hello")
+                expect(page.locator("output")).to_have_text("Hello")
+                assert not errors, errors
+                browser.close()
+            finally:
+                server.shutdown()
+                thread.join()
 
 
 def check_issues():

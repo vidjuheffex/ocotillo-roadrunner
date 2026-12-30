@@ -19,6 +19,28 @@ def application(body):
 
 
 class DeclarationTests(unittest.TestCase):
+    def test_browser_references(self):
+        """Separate free references from SXML data and local bindings."""
+        for expr, expected in [
+            ("'save", False),
+            ("`(save (@ (class save)))", False),
+            ("`(button ,(save))", True),
+            ("(lambda (save) save.value)", False),
+            ("(let ((save (save))) save)", True),
+            ("(let* ((save 1) (x save)) x)", False),
+            ("(letrec ((save (lambda () (save)))) (save))", False),
+            ("(define (helper save) save)", False),
+            ("(begin save.value)", True),
+        ]:
+            with self.subTest(expr=expr):
+                self.assertEqual(
+                    ocotillo.eval(f"""
+                      (import (scheme base) (roadrunner references))
+                      (mentions? '({expr}) "save")
+                    """),
+                    expected,
+                )
+
     def test_automatic_styles(self):
         """Keep shared rules cacheable and isolate render-time CSS by request."""
         client = TestClient(ocotillo.eval("""

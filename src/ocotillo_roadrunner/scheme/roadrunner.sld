@@ -4,31 +4,23 @@
           define-app define-client define-page url-for client action bind reactive boundary
           client-module compile-client-module client-route client-script
           define-service service-route service-module invalid feedback redirect
-          make-app route get post put patch delete static-route serve
+          make-app route get post put patch delete static-route static-paths serve
           request-method request-path request-path-param
           request-query-values request-query-param
           request-header-values request-header
           request-body request-body-text
           make-response text-response sxml-response)
-  (import (only (css) define-style) (roadrunner styles) (scheme base) (scheme case-lambda) (scheme char) (scheme write)
+  (import (only (css) define-style) (roadrunner styles) (scheme base) (scheme case-lambda) (scheme char)
           (srfi 211 explicit-renaming) (only (srfi 211 low-level) identifier->symbol)
           (only (srfi 180) json-read json-write) (roadrunner wire) (roadrunner preview)
           (roadrunner forms)
           (prefix (only ocotillo_roadrunner.forms form-route validation-error local-redirect) host:)
           (prefix (only ocotillo_roadrunner.rpc service-name service-route) host:)
-          (prefix (only ocotillo_roadrunner.staging compile-client compile-renderer client-url inline-identity) host:)
-          (only (ocotillo python) list->python-list python-list->list make-tuple)
-          (only (sxml serializer) srl:sxml->html-noindent)
-          (prefix (only ocotillo_roadrunner.transport
-                        make-app make-route static-route serve page-url module-route
-                        request-method request-path request-path-param
-                        request-query-values request-header-values
-                        request-body request-body-text make-response response-p)
-                  host:))
+          (prefix (only ocotillo_roadrunner.staging compile-renderer inline-identity) host:)
+          (roadrunner http) (roadrunner modules) (roadrunner references)
+          (only (ocotillo python) list->python-list make-tuple)
+          (prefix (only ocotillo_roadrunner.transport static-export-p page-url response-p) host:))
   (begin
-    (define (require-string who value)
-      (if (string? value) value (error who "expected a string" value)))
-
     (define-record-type <service>
       (make-service name fields procedure)
       service?
@@ -543,19 +535,6 @@
                         (else (list tree (script)))))
                 200)))))
 
-    ;; Match either a direct reference or the receiver in Ocotillo dot syntax.
-    (define (mentions? forms name)
-      (cond
-        ((symbol? forms)
-         (let ((s (symbol->string forms)) (n (string-length name)))
-           (or (string=? s name)
-               (and (> (string-length s) n)
-                    (char=? (string-ref s n) #\.)
-                    (string=? (substring s 0 n) name)))))
-        ((pair? forms)
-         (or (mentions? (car forms) name) (mentions? (cdr forms) name)))
-        (else #f)))
-
     ;; Neither request data nor server lexical bindings enter this program.
     ;; Each branch receives its own vector of inputs at request time.
     (define (render-program used libraries bindings)
@@ -588,17 +567,12 @@
                       ,@(server-body (factory-body f)))) used)
           (cond ,@(branches bindings) (else (error "unknown mount"))))))
 
-    (define (program-source forms)
-      (let ((out (open-output-string)))
-        (for-each (lambda (form) (write form out) (newline out)) forms)
-        (get-output-string out)))
-
     (define (page-module page services bindings ids factories forms? navigate?)
       (define setup (page-setup page))
       (define imports (and (pair? setup) (tagged? (car setup) 'import)))
       (define body (if imports (cdr setup) setup))
       (define mounts? (assoc 'mount (map car bindings)))
-      (define expressions (cons body (map (lambda (binding) (cdar binding)) bindings)))
+      (define expressions (append body (apply append (map (lambda (binding) (cdar binding)) bindings))))
       ;; Include only factories reachable from this page, including helpers.
       (define (reachable pending forms)
         (let loop ((rest pending) (unused '()))
@@ -606,7 +580,7 @@
                 ((mentions? forms (symbol->string (factory-name (car rest))))
                  (let ((f (car rest)))
                    (cons f (reachable (append unused (cdr rest))
-                                      (cons (factory-body f) forms)))))
+                                      (cons `(lambda ,(factory-args f) ,@(factory-body f)) forms)))))
                 (else (loop (cdr rest) (cons (car rest) unused))))))
       ;; Imports belong to the compiled module, even when declared next
       ;; to the component that uses them. Skip unused components entirely.
@@ -668,7 +642,7 @@
               attach))
         `(.forEach (.querySelectorAll ,(if navigate? 'rr:root 'document) ,(string-append "[" (cdr binding) "]"))
            (lambda (rr:node . rr:ignored)
-             ,(if (mentions? handler "rr:props")
+             ,(if (mentions? (cdr handler) "rr:props")
                   `(let ((rr:props ,(read-props 'rr:node (cdr binding))))
                      ,mount)
                   mount))))
@@ -724,10 +698,11 @@
 
     (define (page-routes page services factories declarations styled)
       (let-values (((bindings ids actions main?) (page-bindings (page-template page) factories services declarations)))
+        (define export? (host:static-export-p))
         (define staged? (or (pair? bindings) (pair? (page-setup page))))
         ;; Only component roots have a well-defined disposal lifetime.
         (define navigate?
-          (and main? (null? (page-setup page))
+          (and (not export?) main? (null? (page-setup page))
                (let check ((rest bindings))
                  (or (null? rest)
                      (and (eq? (car (caar rest)) 'mount) (check (cdr rest)))))))
@@ -735,7 +710,7 @@
                       (cond (staged?
                              (page-module page services bindings ids factories
                                           (or navigate? (pair? actions)) navigate?))
-                            ((or main? (pair? actions))
+                            ((or (and main? (not export?)) (pair? actions))
                              (values (compile-module #t '()
                                (string-append "/_rr/" (page-name page) ".mjs") '()) #f))
                             (else (values #f #f)))))
@@ -773,151 +748,4 @@
                   ((or (factory? item) (styles? item)) '())
                   ((page? item) (page-routes item services factories declarations styled))
                   (else (list item))))
-          (make-app (append (if sheet (list sheet) '()) (apply append (map routes items)))))))
-
-    (define-record-type <client>
-      (make-client path url response)
-      client?
-      (path client-path)
-      (url client-url)
-      (response client-response))
-
-    ;;> Compile literal Scheme forms as an independent browser program at
-    ;;> \var{path}. Server bindings are unavailable. Declare imports explicitly.
-    (define-syntax client-module
-      (syntax-rules ()
-        ((_ path form ...)
-         (compile-client-module path '(form ...)))))
-
-    ;;> Compile a list of trusted program datums once for \var{path}.
-    ;;> Additional strings are Scheme library search directories.
-    ;;> Production builds supply the compiled module at startup.
-    (define (compile-client-module path forms . roots)
-      (compile-module #f roots path forms))
-    (define (compile-module forms? roots path forms)
-      (let ((url (string-copy (require-string "client-module" path))))
-        (let ((code (host:compile-client url (if (and forms? (null? forms)) "" (program-source forms))
-                      (list->python-list
-                        (map (lambda (root) (require-string "library root" root)) roots)) forms?)))
-          (make-client url (host:client-url url)
-            (make-response 200 '(("Content-Type" . "text/javascript; charset=utf-8")) code)))))
-
-    ;;> Return a GET route serving the precompiled module, with HEAD support.
-    (define (client-route module)
-      (host:module-route (client-path module) (client-url module) (client-response module)))
-
-    ;;> Return an external module script as SXML. An optional initial string
-    ;;> is serialized as the \code{data-initial} attribute. Packaged applications
-    ;;> use the content-hashed URL.
-    (define client-script
-      (case-lambda
-        ((module)
-         `(script (@ (type "module") (src ,(string-copy (client-url module)))) ""))
-        ((module initial)
-         `(script (@ (type "module") (src ,(string-copy (client-url module)))
-                     (data-initial ,(require-string "client-script" initial))) ""))))
-
-    ;;> Create a route for uppercase HTTP method \var{method} and URL path pattern \var{path}.
-    ;;> Call \var{handler} with one request; it must return a response.
-    (define (route method path handler)
-      (unless (procedure? handler) (error "route: expected a procedure" handler))
-      (host:make-route (require-string "route" method)
-                       (require-string "route" path) handler))
-    ;;> Create a GET route. HEAD falls back to this handler unless explicitly routed.
-    (define (get path handler) (route "GET" path handler))
-    ;;> Create a POST route.
-    (define (post path handler) (route "POST" path handler))
-    ;;> Create a PUT route.
-    (define (put path handler) (route "PUT" path handler))
-    ;;> Create a PATCH route.
-    (define (patch path handler) (route "PATCH" path handler))
-    ;;> Create a DELETE route.
-    (define (delete path handler) (route "DELETE" path handler))
-    ;;> Serve files under literal URL \var{prefix} from an existing local \var{directory}.
-    ;;> Paths escaping the root are not served. Builds copy the mounted directory.
-    (define (static-route prefix directory)
-      (host:static-route (require-string "static-route" prefix)
-                         (require-string "static-route" directory)))
-
-    (define make-app-from-list
-      (case-lambda
-        ((routes) (make-app-from-list routes 1048576))
-        ((routes max-body-bytes)
-         (host:make-app (list->python-list routes) max-body-bytes))))
-
-    ;;> Create an application from zero or more routes in declaration order.
-    ;;> Alternatively, pass a list of routes followed by an optional request
-    ;;> body limit in bytes (default 1048576).
-    (define (make-app . routes)
-      (if (and (pair? routes) (list? (car routes)))
-          (apply make-app-from-list routes)
-          (make-app-from-list routes)))
-
-    ;;> Run the application on Uvicorn until shutdown. The default host and port
-    ;;> are 127.0.0.1 and 8000. Handlers run synchronously on the server thread.
-    (define serve
-      (case-lambda
-        ((app) (serve app "127.0.0.1" 8000))
-        ((app host port) (host:serve app (require-string "serve" host) port))))
-
-    ;;> \code{(request-method request)}: Return the HTTP method as a string.
-    (define request-method host:request-method)
-    ;;> \code{(request-path request)}: Return the decoded URL path as a string.
-    (define request-path host:request-path)
-    ;;> \code{(request-body request)}: Return a fresh bytevector of the buffered request body.
-    (define request-body host:request-body)
-    ;;> \code{(request-body-text request)}: Decode the buffered body as UTF-8; invalid input raises an error.
-    (define request-body-text host:request-body-text)
-    ;;> Return the named URL path parameter, or \code{#f} when missing.
-    (define (request-path-param request name)
-      (host:request-path-param request (require-string "request-path-param" name)))
-    ;;> Return all values of the named query parameter as a list of strings in order.
-    (define (request-query-values request name)
-      (python-list->list
-        (host:request-query-values request (require-string "request-query-values" name))))
-    ;;> Return matching header values as a list of strings. Names are case-insensitive.
-    (define (request-header-values request name)
-      (python-list->list
-        (host:request-header-values request (require-string "request-header-values" name))))
-    (define (first-or-false values)
-      (if (null? values) #f (car values)))
-    ;;> Return the first named query value, or \code{#f} when missing.
-    (define (request-query-param request name)
-      (first-or-false (request-query-values request name)))
-    ;;> Return the first matching header value, or \code{#f} when missing.
-    (define (request-header request name)
-      (first-or-false (request-header-values request name)))
-
-    ;;> Construct a response with final HTTP \var{status}, an association list of
-    ;;> string header name/value pairs, and a string or bytevector \var{body}.
-    ;;> Strings are encoded as UTF-8. Invalid statuses and headers raise errors.
-    (define (make-response status headers body)
-      (unless (or (string? body) (bytevector? body))
-        (error "make-response: expected a string or bytevector" body))
-      (host:make-response
-        status
-        (list->python-list
-          (map (lambda (field)
-                 (make-tuple (require-string "make-response header name" (car field))
-                             (require-string "make-response header value" (cdr field))))
-               headers))
-        body))
-
-    ;;> Return UTF-8 plain text. Status defaults to 200.
-    (define text-response
-      (case-lambda
-        ((text) (text-response text 200))
-        ((text status)
-         (make-response status '(("Content-Type" . "text/plain; charset=utf-8"))
-                        (require-string "text-response" text)))))
-    (define (html-response tree status)
-      (let ((html (srl:sxml->html-noindent tree)))
-        (make-response status '(("Content-Type" . "text/html; charset=utf-8"))
-          (if (tagged? tree 'html) (string-append "<!doctype html>" html) html))))
-
-    ;;> Serialize \var{tree} with Ocotillo's \code{(sxml serializer)} and return
-    ;;> UTF-8 HTML. An explicit html root receives an HTML5 doctype. Status defaults to 200.
-    (define sxml-response
-      (case-lambda
-        ((tree) (sxml-response tree 200))
-        ((tree status) (html-response (style-response tree) status))))))
+          (make-app (append (if sheet (list sheet) '()) (apply append (map routes items)))))))))

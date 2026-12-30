@@ -3,7 +3,7 @@
 
 test:
 	uv run --locked ruff check src tests
-	uv run --locked python -m unittest discover -s tests -v
+	uv run --locked --extra content python -m unittest discover -s tests -v
 
 reactive-dev:
 	uv sync --locked --inexact

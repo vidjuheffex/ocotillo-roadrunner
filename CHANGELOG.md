@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- Read Markdown strings and local collections with the optional
+  `(roadrunner content)` library. Export highlighted code as SXML.
+
+- Render public GET routes with `roadrunner export`. Enumerate parameterized
+  pages with `static-paths` and set a project prefix with `--base-path`.
+
 ## 0.1.0 - 2026-12-30
 
 ### Added

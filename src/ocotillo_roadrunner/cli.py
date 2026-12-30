@@ -23,6 +23,36 @@ def _ocotillo(entry, libraries, *options):
     return [*command, str(entry)]
 
 
+def compile_entry(entry, root, libraries, factory=Deployment):
+    """Compile and initialize an application in a private staging directory."""
+    subprocess.run(
+        _ocotillo(entry, libraries, "build", "-o", str(root / "server")), check=True
+    )
+    # Generated view files live outside the source project. Resolve
+    # imports from the application entry before its launcher runs.
+    settings = resolver.source_settings(entry, library_path=libraries)
+    deployment = factory(
+        root,
+        building=True,
+        library_path=settings.library_path + settings.package_path,
+    )
+    deployment.initialize()
+    return deployment
+
+
+def install_directory(root, output):
+    """Swap a staged directory into place, restoring the prior tree on failure."""
+    previous = root.parent / "previous"
+    if output.exists():
+        output.rename(previous)
+    try:
+        root.rename(output)
+    except OSError:
+        if previous.exists():
+            previous.rename(output)
+        raise
+
+
 def build(entry, output, libraries):
     """Build in a fresh directory and keep the previous artifact on failure."""
     entry = entry.resolve(strict=True)
@@ -46,27 +76,8 @@ def build(entry, output, libraries):
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         root = Path(temp) / "bundle"
         root.mkdir()
-        subprocess.run(
-            _ocotillo(entry, libraries, "build", "-o", str(root / "server")), check=True
-        )
-        # Generated view files live outside the source project. Resolve
-        # imports from the application entry before its launcher runs.
-        settings = resolver.source_settings(entry, library_path=libraries)
-        deployment = Deployment(
-            root,
-            building=True,
-            library_path=settings.library_path + settings.package_path,
-        )
-        deployment.initialize()
-        previous = Path(temp) / "previous"
-        if output.exists():
-            output.rename(previous)
-        try:
-            root.rename(output)
-        except OSError:
-            if previous.exists():
-                previous.rename(output)
-            raise
+        deployment = compile_entry(entry, root, libraries)
+        install_directory(root, output)
     print(
         f"Built {output} ({len(deployment.modules)} modules, {len(deployment.static)} static mounts)"
     )
@@ -94,7 +105,7 @@ def _snapshot(roots):
                 and d not in ("node_modules", "__pycache__", "dist", "build")
             ]
             for name in names:
-                if name == "pyproject.toml" or name.endswith((".sld", ".scm", ".ss")):
+                if name == "pyproject.toml" or name.endswith((".sld", ".scm", ".ss", ".md", ".markdown")):
                     file = Path(directory) / name
                     try:
                         files[file] = file.stat().st_mtime_ns
@@ -185,6 +196,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     for name, help_text in [
         ("dev", "run and reload a Scheme program"),
+        ("export", "render a static site for a file host"),
         ("build", "package a trusted Scheme application"),
     ]:
         command = commands.add_parser(name, help=help_text)
@@ -194,7 +206,10 @@ def main():
         )
         if name == "dev":
             command.add_argument("--port", type=int)
-        if name == "build":
+        if name == "export":
+            command.add_argument("--base-path", default="/", help="site prefix, e.g. /my-project/")
+            command.add_argument("--path", action="append", default=[], help="concrete page URL")
+        if name in ("build", "export"):
             command.add_argument("-o", "--output", type=Path, default=Path("dist"))
     command = commands.add_parser("serve", help="launch a trusted application build")
     command.add_argument("directory", type=Path)
@@ -202,7 +217,11 @@ def main():
     command.add_argument("--port", type=int)
     args = parser.parse_args()
     try:
-        if args.command == "build":
+        if args.command == "export":
+            from .export import export_site
+
+            export_site(args.entry, args.output, args.library_path, args.base_path, args.path)
+        elif args.command == "build":
             build(args.entry, args.output, args.library_path)
         elif args.command == "dev":
             dev(args.entry, args.library_path, args.port)

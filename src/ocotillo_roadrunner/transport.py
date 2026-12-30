@@ -55,6 +55,22 @@ class Static:
     directory: Path
 
 
+@dataclass(frozen=True)
+class StaticPaths:
+    paths: tuple
+
+
+def static_paths(paths):
+    """Keep enumeration local to the application that declares it."""
+    return StaticPaths(tuple(map(str, paths)))
+
+
+def static_export_p():
+    """Let staged pages omit server navigation during a static export."""
+    deployment = current.get()
+    return bool(deployment and deployment.exporting)
+
+
 def make_route(method, path, procedure):
     method, path = str(method), str(path)
     if not _token(method) or method != method.upper():
@@ -93,7 +109,9 @@ def page_url(path, values):
 
 def inline_css(source):
     """Prevent a CSS string or comment from ending an HTML raw text element."""
-    return str(source).replace("</", "<\\/")
+    deployment = current.get()
+    text = deployment.urls.css(str(source)) if deployment else str(source)
+    return text.replace("</", "<\\/")
 
 
 def style_class(source):
@@ -109,9 +127,12 @@ class Stylesheet:
 
 def style_route(parts):
     """Combine trusted CSS fragments once per application in first-use order."""
-    data = "".join(dict.fromkeys(map(str, parts))).encode()
-    url = f"/_rr/{digest(data)}.css"
+    source = "".join(dict.fromkeys(map(str, parts)))
     deployment = current.get()
+    if deployment:
+        source = deployment.urls.css(source)
+    data = source.encode()
+    url = f"/_rr/{digest(data)}.css"
     if deployment:
         deployment.stylesheet(url, data)
     headers = (
@@ -297,8 +318,11 @@ def make_app(routes, limit):
     patterns = {}
     ordered = []
     static_prefixes = set()
+    paths = []
     for spec in _expand_modules(routes):
-        if isinstance(spec, Handler):
+        if isinstance(spec, StaticPaths):
+            paths.extend(spec.paths)
+        elif isinstance(spec, Handler):
             if spec.path not in patterns:
                 patterns[spec.path] = {}
                 ordered.append(spec.path)
@@ -320,7 +344,9 @@ def make_app(routes, limit):
         else:
             methods = patterns[spec]
             compiled.append(Route(spec, _endpoint(methods, limit), methods=list(methods)))
-    return Application(Starlette(routes=compiled, debug=False))
+    app = Application(Starlette(routes=compiled, debug=False))
+    app.static_paths = paths
+    return app
 
 
 def serve(app, host, port):

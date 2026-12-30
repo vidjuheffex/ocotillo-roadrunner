@@ -87,6 +87,20 @@ own library state. Use portable Scheme or select target-specific code
 with `cond-expand`. The counter uses the standard Scheme procedure
 `(number->string count)` to render the count in the browser.
 
+## How page dependencies are discovered
+
+Roadrunner scans browser expressions before Ocotillo expands macros. It uses
+these references to select component helpers, service proxies, element IDs
+and named styles. For example, a quoted `'save` and the parameter in
+`(lambda (save) save)` do not require a service named `save`. An unquoted
+call to `(save)` inside an SXML template does.
+
+The scan understands common Scheme bindings such as `lambda`, `define` and
+the `let` family. Custom macros can introduce bindings or references that
+are invisible until expansion. Keep those dependencies explicit in the
+source. Full macro-aware discovery would require binding information from
+Ocotillo after expansion.
+
 ## Deploy
 
 Install Roadrunner with Ocotillo 0.16.6 or later. Use a

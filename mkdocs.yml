@@ -27,6 +27,8 @@ nav:
       - Server and browser Scheme: staging.md
       - Pages and services: rpc.md
       - Styling: styling.md
+      - Static sites: static-sites.md
+      - GitHub Pages: github-pages.md
       - Build and deploy: deployment.md
   - Reference:
       - API reference: api-reference.md

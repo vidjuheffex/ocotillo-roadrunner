@@ -90,6 +90,19 @@ issues with or without JavaScript. [Read the Scheme source](examples/issues/app.
 or explore [Scheme stylesheets](docs/styling.md) and [layouts, navigation and redirects](docs/rpc.md#issue-tracker).
 The local demo stores issues in `roadrunner-issues.sqlite3`.
 
+## Export a static site
+
+```sh
+uv run --locked roadrunner export examples/site.scm -o public
+uv run python -m http.server 8080 --bind 127.0.0.1 --directory public
+```
+
+Open [Field notes](http://127.0.0.1:8080/). The article pages use zero JavaScript.
+See [static sites](docs/static-sites.md) for interactive components and
+deployment at the domain root or any subpath. Try the
+[Markdown journal](examples/journal/site.scm) with
+`uv run --extra content roadrunner dev examples/journal/site.scm`.
+
 ## Build and run
 
 ```sh

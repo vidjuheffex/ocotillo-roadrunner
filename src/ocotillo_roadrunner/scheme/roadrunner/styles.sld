@@ -3,7 +3,7 @@
 (define-library (roadrunner styles)
   (export styles styles? named-style style-program style-class style-link make-sheet
           with-page-styles page-styles style-response class-value style?)
-  (import (scheme base) (roadrunner classes) (only (css) css->string)
+  (import (scheme base) (roadrunner references) (roadrunner classes) (only (css) css->string)
           (only (ocotillo python) list->python-list)
           (prefix (only ocotillo_roadrunner.transport
                         style-class style-route style-url inline-css) host:))
@@ -74,9 +74,14 @@
       (define used '())
       (define normalize? #f)
       (define (collect value)
-        (cond ((pair? value) (collect (car value)) (collect (cdr value)))
-              ((and (symbol? value) (assq value (named-classes)) (not (memq value used)))
-               (set! used (cons value used)))))
+        (for-each
+          (lambda (entry)
+            (let ((key (car entry)))
+              (when (and (not (memq key used))
+                         (mentions? (list value) (symbol->string key))
+                         (mentions? (cdr forms) (symbol->string key)))
+                (set! used (cons key used)))))
+          (named-classes)))
       (define (field value)
         (if (and (tag? value 'class) (pair? (cdr value)) (tag? (cadr value) 'unquote))
             (let ((expr (cadr (cadr value))))

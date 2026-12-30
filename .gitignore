@@ -11,3 +11,6 @@ build/
 
 /roadrunner-tasks.sqlite3*
 /roadrunner-issues.sqlite3*
+
+# Static export from the README example.
+/public/
