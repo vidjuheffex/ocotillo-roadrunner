@@ -33,8 +33,9 @@ in SXML.
 The path expression runs on the server. The macro quotes the remaining
 forms, writes them as Scheme source and passes the independent program to
 Ocotillo's public JavaScript compiler. Define modules outside handlers.
-Each declaration compiles once per initialization, even if several pages
-use it. The GET route reuses the resulting UTF-8 JavaScript response.
+When running from source, each declaration compiles once at startup,
+even if several pages use it. A [production build](deployment.md) compiles
+the module ahead of time. The GET route reuses the resulting UTF-8 JavaScript response.
 Use literal root-relative paths such as `/client/counter.mjs` with simple
 ASCII segments. Keep document base URLs same-origin.
 
@@ -88,8 +89,9 @@ with `cond-expand`. The counter uses the standard Scheme procedure
 
 ## Deploy
 
-Install Roadrunner with Ocotillo 0.16.3 or later and ship the Scheme
-libraries needed at startup. Restart after edits. Allow external module
+Install Roadrunner with Ocotillo 0.16.3 or later. Use a
+[production build](deployment.md) or supply the Scheme libraries needed
+when starting from source. Allow external module
 scripts from your origin and serve any explicit native imports separately.
 Ocotillo includes the runtime features used by the program. Browsers need
 ES module support. No Node server, Python browser runtime or interpreter

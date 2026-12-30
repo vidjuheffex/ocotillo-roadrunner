@@ -14,6 +14,8 @@ from starlette.responses import Response
 from starlette.routing import Mount, Route, compile_path, replace_params
 from starlette.staticfiles import StaticFiles
 
+from .deployment import current
+
 
 def _token(value):
     return fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", value) is not None
@@ -37,6 +39,13 @@ class Handler:
     method: str
     path: str
     procedure: object
+
+
+@dataclass(frozen=True)
+class ModuleRoute:
+    path: str
+    url: str
+    response: Outgoing
 
 
 @dataclass(frozen=True)
@@ -81,11 +90,19 @@ def page_url(path, values):
     return quote(result, safe="/")
 
 
+def module_route(path, url, response):
+    """Preserve the declared URL alongside its cacheable build URL."""
+    return ModuleRoute(str(path), str(url), response)
+
+
 def static_route(prefix, directory):
-    prefix, directory = str(prefix), Path(str(directory)).resolve(strict=True)
+    prefix, directory = str(prefix), Path(str(directory))
     if (not prefix.startswith("/") or prefix == "/" or prefix.endswith("/")
             or any(c in prefix for c in "{}?#")):
         raise ValueError("static-route: expected a non-root literal URL prefix without trailing slash")
+    deployment = current.get()
+    directory = (deployment.static_directory(prefix, directory) if deployment
+                 else directory.resolve(strict=True))
     if not directory.is_dir():
         raise ValueError("static-route: expected an existing directory")
     return Static(prefix, directory)
@@ -180,13 +197,42 @@ class Application:
 
     def __init__(self, app):
         self.app = app
+        self.deployment = current.get()
+
+    @property
+    def routes(self):
+        """Return the effective route order for build validation."""
+        return [
+            [route.path, sorted(route.methods) if isinstance(route, Route) else ["STATIC"]]
+            for route in self.app.routes
+        ]
 
     async def __call__(self, scope, receive, send):
         async def send_head(message):
             if message["type"] == "http.response.body":
                 message = {**message, "body": b""}
             await send(message)
-        await self.app(scope, receive, send_head if scope.get("method") == "HEAD" else send)
+        sender = send_head if scope.get("method") == "HEAD" else send
+        if self.deployment is None:
+            return await self.app(scope, receive, sender)
+        token = current.set(self.deployment)
+        try:
+            await self.app(scope, receive, sender)
+        finally:
+            current.reset(token)
+
+
+def _expand_modules(routes):
+    for route in routes:
+        if not isinstance(route, ModuleRoute):
+            yield route
+            continue
+        asset = route.response
+        yield Handler("GET", route.path, lambda request, body=asset: body)
+        if route.url != route.path:
+            headers = asset.headers + ((b"cache-control", b"public, max-age=31536000, immutable"),)
+            immutable = Outgoing(asset.status, headers, asset.body)
+            yield Handler("GET", route.url, lambda request, body=immutable: body)
 
 
 def make_app(routes, limit):
@@ -196,7 +242,7 @@ def make_app(routes, limit):
     patterns = {}
     ordered = []
     static_prefixes = set()
-    for spec in routes:
+    for spec in _expand_modules(routes):
         if isinstance(spec, Handler):
             if spec.path not in patterns:
                 patterns[spec.path] = {}
@@ -227,4 +273,10 @@ def serve(app, host, port):
         raise TypeError("serve: expected an application")
     if type(port) is not int or not 1 <= port <= 65535:
         raise ValueError("serve: expected port in 1–65535")
+    deployment = current.get()
+    if deployment:
+        if deployment.server is not None:
+            raise ValueError("application entry must call serve exactly once")
+        deployment.server = (app, str(host), port)
+        return
     uvicorn.run(app, host=str(host), port=port, workers=1, proxy_headers=False)

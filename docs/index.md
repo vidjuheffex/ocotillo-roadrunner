@@ -18,6 +18,7 @@ Ocotillo's existing SXML serializer.
 - [Getting started](getting-started.md) installs the package and runs a small server.
 - [HTTP applications](http.md) covers routing, parameters, static assets, response construction and deployment boundaries.
 - [Pages and services](rpc.md) shows how to put browser handlers beside SXML and call server procedures.
+- [Build and deploy](deployment.md) covers source reload and production artifacts.
 - [API reference](api-reference.md) is generated from the library's Scribble comments.
 - [Testing and releases](development.md) describes local checks and distribution.
 

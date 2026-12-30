@@ -4,6 +4,10 @@
 
 ### Added
 
+- Run a development server with source reload using `roadrunner dev`.
+- Package precompiled Python, fingerprinted ES modules, declared static
+  directories and a manifest with `roadrunner build`. Launch a relocated
+  build with `roadrunner serve`.
 - Accept routes directly in `make-app` while preserving list and body limit calls.
 - Compile browser Scheme at startup with `client-module` and `compile-client-module`,
   serve ES modules with `client-route` and pass initial text via `client-script`.

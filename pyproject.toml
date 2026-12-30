@@ -12,6 +12,9 @@ dependencies = [
     "uvicorn>=0.34,<1",
 ]
 
+[project.scripts]
+roadrunner = "ocotillo_roadrunner.cli:main"
+
 [project.urls]
 Documentation = "https://vidjuheffex.github.io/ocotillo-roadrunner/"
 Repository = "https://github.com/vidjuheffex/ocotillo-roadrunner"

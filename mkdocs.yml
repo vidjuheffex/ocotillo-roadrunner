@@ -26,6 +26,7 @@ nav:
       - HTTP applications: http.md
       - Server and browser Scheme: staging.md
       - Pages and services: rpc.md
+      - Build and deploy: deployment.md
   - Reference:
       - API reference: api-reference.md
   - Development:
