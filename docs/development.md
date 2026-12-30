@@ -87,10 +87,10 @@ uv run --locked --with playwright python tests/browser.py
 With Node installed, run the same Reactive program on Python and JavaScript.
 
 ```sh
-uv run --locked --with 'ocotillo-reactive>=0.6.13,<0.7' python tools/check-reactive.py
+uv run --locked --extra reactive python tools/check-reactive.py
 ```
 
 Ocotillo 0.16.6 supports the identifier macros and mutable library variables
 used by Reactive. The probe checks reads, assignments, computed values,
-watch notifications, undo and watcher disposal. Reactive is optional and
-is only installed for this command.
+watch notifications, undo and watcher disposal. The optional
+`reactive` extra pins `ocotillo-reactive==0.6.14`.
