@@ -6,7 +6,7 @@
 
 - Compile browser Scheme at startup with `client-module` and `compile-client-module`,
   serve ES modules with `client-route` and pass initial text via `client-script`.
-- Require ocotillo-scheme 0.16.1 or newer.
+- Require ocotillo-scheme 0.16.3 or newer.
 - Add `(roadrunner)` for Scheme-native HTTP routing, request accessors,
   response constructors and static files.
 - Render SXML responses with the existing Ocotillo serializer.

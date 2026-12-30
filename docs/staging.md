@@ -84,13 +84,12 @@ the macro to supply search roots after the list of program datums.
 
 Only supply trusted forms and library paths. The targets initialize their
 own library state. Use portable Scheme or select target-specific code
-with `cond-expand`. Ocotillo 0.16.1 reports an unsupported binding for
-`number->string` on JavaScript. The counter explicitly calls the native
-`String` function through the FFI.
+with `cond-expand`. The counter uses the standard Scheme procedure
+`(number->string count)` to render the count in the browser.
 
 ## Deploy
 
-Install Roadrunner with Ocotillo 0.16.1 or later and ship the Scheme
+Install Roadrunner with Ocotillo 0.16.3 or later and ship the Scheme
 libraries needed at startup. Restart after edits. Allow external module
 scripts from your origin and serve any explicit native imports separately.
 Ocotillo includes the runtime features used by the program. Browsers need
