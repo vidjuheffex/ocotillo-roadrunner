@@ -25,7 +25,9 @@ make demo
 ```
 
 Open http://127.0.0.1:8000. For a [browser Scheme example](docs/staging.md),
-run `uv run ocotillo examples/counter.scm` instead.
+run `uv run ocotillo examples/counter.scm` instead. Try
+`uv run ocotillo examples/greeting.scm` for an [application with a page,
+a service and a browser event handler](docs/rpc.md).
 
 ```scheme
 (import (scheme base) (roadrunner))

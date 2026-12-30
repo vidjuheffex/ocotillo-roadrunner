@@ -8,6 +8,8 @@
   serve ES modules with `client-route` and pass initial text via `client-script`.
 - Expose fixed-arity Scheme services with `define-service` and `service-route`.
   Browser procedures from `service-module` or `(roadrunner rpc)` return futures.
+- Register services and pages inside `define-app`. Stage SXML event handlers
+  with `client` and bind literal element IDs and service references automatically.
 - Require ocotillo-scheme 0.16.3 or newer.
 - Add `(roadrunner)` for Scheme-native HTTP routing, request accessors,
   response constructors and static files.
