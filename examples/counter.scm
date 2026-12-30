@@ -12,7 +12,7 @@
       (lambda (event)
         (set! count (+ count 1))
         (set! button.textContent
-              (string-append label " " ((js-global "String") count)))))))
+              (string-append label " " (number->string count)))))))
 
 (define app
   (make-app

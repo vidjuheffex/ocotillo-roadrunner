@@ -7,7 +7,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.16"
 dependencies = [
-    "ocotillo-scheme>=0.16.1",
+    "ocotillo-scheme>=0.16.3",
     "starlette>=0.49.1,<2",
     "uvicorn>=0.34,<1",
 ]
@@ -28,7 +28,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-ocotillo_roadrunner = ["scheme/*.sld"]
+ocotillo_roadrunner = ["scheme/*.sld", "scheme/roadrunner/*.sld"]
 
 [tool.ocotillo]
 library-path = ["src/ocotillo_roadrunner/scheme"]
