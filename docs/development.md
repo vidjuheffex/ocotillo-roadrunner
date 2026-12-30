@@ -81,3 +81,16 @@ are informational.
 uv run --locked --with playwright playwright install chromium
 uv run --locked --with playwright python tests/browser.py
 ```
+
+## Reactive compatibility probe
+
+With Node installed, run the same Reactive program on Python and JavaScript.
+
+```sh
+uv run --locked --extra reactive python tools/check-reactive.py
+```
+
+Ocotillo 0.16.6 supports the identifier macros and mutable library variables
+used by Reactive. The probe checks reads, assignments, computed values,
+watch notifications, undo and watcher disposal. The optional
+`reactive` extra pins `ocotillo-reactive==0.6.14`.

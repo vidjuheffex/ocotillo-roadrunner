@@ -68,10 +68,11 @@
                    '(form ...))))))
 
     (define-record-type <page>
-      (make-page name path template render)
+      (make-page name path setup template render)
       page?
       (name page-name)
       (path page-path)
+      (setup page-setup)
       (template page-template)
       (render page-render))
 
@@ -82,18 +83,22 @@
     ;;> Declare a GET page inside \code{define-app}. The name \code{index}
     ;;> maps to \code{/}, other names to \code{/name}. Optionally supply
     ;;> a request binding after the name and a path before the SXML template.
+    ;;> An optional \code{(client form ...)} before the template initializes
+    ;;> the page module once. Its definitions are shared by the event handlers.
     (define-syntax define-page
-      (syntax-rules ()
-        ((_ (name) template)
-         (define-page (name ignored-request) template))
-        ((_ (name) path template)
-         (define-page (name ignored-request) path template))
+      (syntax-rules (client)
+        ((_ (name) body ...)
+         (define-page (name ignored-request) body ...))
         ((_ (name request) template)
          (define-page (name request) (default-page-path 'name) template))
+        ((_ (name request) (client form ...) template)
+         (define-page (name request) (default-page-path 'name) (client form ...) template))
         ((_ (name request) path template)
+         (define-page (name request) path (client) template))
+        ((_ (name request) path (client form ...) template)
          (define name
            (make-page (symbol->string 'name) (string-copy (require-string "define-page" path))
-                      'template (lambda (request) template))))))
+                      '(form ...) 'template (lambda (request) template))))))
 
     ;;> Return the root-relative URL for a page binding. Pass one string per
     ;;> path parameter in declaration order. Values are URL-encoded.
@@ -131,8 +136,9 @@
       handler?
       (forms handler-forms))
 
-    ;;> Stage browser expressions in an SXML event attribute. The callback
-    ;;> receives \code{event} and can refer to literal element IDs and services.
+    ;;> Stage browser expressions in a page setup clause or an SXML event
+    ;;> attribute. Both can use literal element IDs and services. An event
+    ;;> callback also receives \code{event} and sees the setup definitions.
     (define-syntax client
       (syntax-rules ()
         ((_ expr rest ...) (make-handler '(expr rest ...)))))
@@ -214,10 +220,13 @@
         (else #f)))
 
     (define (page-module page services bindings ids)
-      (define handlers (map (lambda (binding) (cdar binding)) bindings))
+      (define setup (page-setup page))
+      (define imports (and (pair? setup) (tagged? (car setup) 'import)))
+      (define body (if imports (cdr setup) setup))
+      (define expressions (cons body (map (lambda (binding) (cdar binding)) bindings)))
       (define (referenced names)
         (cond ((null? names) '())
-              ((mentions? handlers (car names))
+              ((mentions? expressions (car names))
                (cons (car names) (referenced (cdr names))))
               (else (referenced (cdr names)))))
       (define proxies (referenced (map service-name services)))
@@ -236,17 +245,20 @@
       (compile-client-module
         (string-append "/_rr/" (page-name page) ".mjs")
         `((import (scheme base) (ocotillo javascript) (ocotillo futures)
+                  ,@(if imports (cdar setup) '())
                   ,@(if (null? proxies) '() '((prefix (roadrunner rpc) rpc:))))
           (define document (js-global "document"))
           ,@(map (lambda (name)
                    `(define ,(string->symbol name) (rpc:remote-service ,name))) proxies)
           ,@(map (lambda (id)
                    `(define ,(string->symbol id) (.getElementById document ,id))) elements)
+          ,@body
           ,@(map listener bindings))))
 
     (define (page-routes page services)
       (let-values (((bindings ids) (page-bindings (page-template page))))
-        (let ((module (and (pair? bindings) (page-module page services bindings ids))))
+        (let ((module (and (or (pair? bindings) (pair? (page-setup page)))
+                           (page-module page services bindings ids))))
           (append
             (if module (list (client-route module)) '())
             (list (get (page-path page)

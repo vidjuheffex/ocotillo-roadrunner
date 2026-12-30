@@ -5,6 +5,7 @@ from unittest.mock import patch
 import ocotillo
 from ocotillo.runtime.control_runtime import SchemeError
 from starlette.testclient import TestClient
+from test_build import EXAMPLES
 from test_rpc import greeting_app
 from test_staging import IMPORTS, node
 
@@ -156,6 +157,56 @@ class DeclarationTests(unittest.TestCase):
         """
         )
         self.assertEqual(result, "Ready OK")
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node")
+    def test_shared_page_state(self):
+        source = (EXAMPLES / "score.scm").read_text().split("(serve app)")[0]
+        client = TestClient(ocotillo.eval(source + "app"))
+        page = client.get("/").text
+        self.assertNotIn("render!", page)
+        self.assertEqual(page.count('<script type="module"'), 1)
+        module = client.get("/_rr/index.mjs").text
+        self.assertNotIn("remote-service", module)
+        result = node(
+            """
+          const handlers = [], output = {};
+          globalThis.document = {
+            getElementById() { return output },
+            querySelectorAll() {
+              return [{addEventListener(type, f) {handlers.push(f)}}]
+            }
+          };
+        """
+            + module
+            + """
+          console.log(output.textContent);
+          await handlers[0]({});
+          await handlers[0]({});
+          console.log(output.textContent);
+          await handlers[1]({});
+          console.log(output.textContent);
+        """
+        )
+        self.assertEqual(result.splitlines(), ["SCORE 0", "SCORE 2", "SCORE 0"])
+
+    def test_setup_without_handlers(self):
+        client = application("""
+          (define-service (load-title) "Welcome")
+          (define-page (title-page r) "/title"
+            (client (set! heading.textContent (await (load-title))))
+            `(html (body (h1 (@ (id "heading")) ,(request-path r)))))
+        """)
+        page = client.get("/title").text
+        self.assertIn('id="heading">/title', page)
+        self.assertIn('src="/_rr/title-page.mjs"', page)
+        self.assertIn("load-title", client.get("/_rr/title-page.mjs").text)
+        with self.assertRaisesRegex(
+            ValueError, "cannot capture server bindings.*secret"
+        ):
+            application("""
+              (define secret 41)
+              (define-page (index) (client (+ secret 1)) '(html (body "Hi")))
+            """)
 
     def test_boundary_errors(self):
         with self.assertRaisesRegex(

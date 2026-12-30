@@ -33,6 +33,7 @@ def main():
     check_browser(app, check_counter)
     check_browser(greeting_app(), check_greeting)
     check_production()
+    check_packaged_score()
 
 
 def check_production():
@@ -54,6 +55,30 @@ def check_production():
                 browser = playwright.chromium.launch()
                 page = browser.new_page()
                 check_greeting(page, origin)
+                browser.close()
+
+
+def check_packaged_score():
+    """Verify per-document state in two tabs sharing one compiled module."""
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        command(root, "build", EXAMPLES / "score.scm")
+        port = free_port()
+        origin = f"http://127.0.0.1:{port}"
+        with running(root, "serve", "dist", "--port", str(port)) as process:
+            wait_for(origin, b"/_rr/index.", process)
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                context = browser.new_context()
+                first, second = context.new_page(), context.new_page()
+                for page in (first, second):
+                    page.goto(origin)
+                    expect(page.locator("#score")).to_have_text("SCORE 0")
+                first.get_by_role("button", name="Add").click()
+                expect(first.locator("#score")).to_have_text("SCORE 1")
+                expect(second.locator("#score")).to_have_text("SCORE 0")
+                first.get_by_role("button", name="Reset").click()
+                expect(first.locator("#score")).to_have_text("SCORE 0")
                 browser.close()
 
 
