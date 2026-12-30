@@ -1,6 +1,7 @@
 """End-to-end checks for the installed Roadrunner commands."""
 
 import json
+import re
 import shutil
 import socket
 import subprocess
@@ -38,13 +39,14 @@ def free_port():
         return sock.getsockname()[1]
 
 
-def wait_for(url, expected, process):
+def wait_for(url, expected, process, *, absent=None):
     """Wait for the initial server or its replacement after a source edit."""
     deadline = time.monotonic() + 25
     while time.monotonic() < deadline and process.poll() is None:
         try:
             with urlopen(url, timeout=1) as reply:
-                if expected in reply.read():
+                body = reply.read()
+                if expected in body and (absent is None or absent not in body):
                     return
         except (URLError, TimeoutError, ConnectionError):
             pass
@@ -80,6 +82,44 @@ class BuildTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.dist = self.root / "dist"
 
+    def test_stylesheets(self):
+        """Check scoped rules, deduplication, immutable delivery and tamper checks."""
+        source = self.root / "app.scm"
+        source.write_text("""
+          (import (scheme base) (roadrunner) (css))
+          (define-style tag (color red) ("&:hover" (color blue)))
+          (define-style note (color green))
+          (define-app app
+            (define-styles theme tag tag note)
+            (define-styles same tag note)
+            (define-page (index)
+              `(html (head ,(style-link theme))
+                 (body (p (@ (class ,(style-class tag))) "Tag")
+                       (p (@ (class ,(style-class note))) "Note")))))
+          (serve app)
+        """)
+        command(self.root, "build", "app.scm")
+        source.unlink()
+        bundle = Deployment(self.dist)
+        client = TestClient(bundle.initialize()[0])
+        (url,) = bundle.styles
+        self.assertEqual(url, f"/_rr/{bundle.styles[url]}.css")
+        page = client.get("/").text
+        self.assertIn(f'href="{url}"', page)
+        sheet = client.get(url)
+        self.assertEqual(sheet.headers["content-type"], "text/css; charset=utf-8")
+        self.assertIn("immutable", sheet.headers["cache-control"])
+        self.assertEqual(client.head(url).content, b"")
+        self.assertEqual(sheet.text.count("color: red;"), 1)
+        self.assertIn("&:hover", sheet.text)
+        classes = re.findall(r"^\.(rr-[a-f0-9]+) ", sheet.text, re.MULTILINE)
+        self.assertEqual(len(set(classes)), 2)
+        for name in classes:
+            self.assertIn(f'class="{name}"', page)
+        (self.dist / "styles" / Path(url).name).write_text("changed")
+        with self.assertRaisesRegex(ValueError, "modified stylesheet"):
+            Deployment(self.dist).initialize()
+
     def test_relocatable(self):
         source = self.root / "source"
         source.mkdir()
@@ -112,6 +152,8 @@ class BuildTests(unittest.TestCase):
             client = TestClient(app)
             page = client.get("/").text
             self.assertIn("<p>server</p>", page)
+            self.assertNotIn("/_rr/dev.js", page)
+            self.assertEqual(client.get("/_rr/dev.json").status_code, 404)
             url = bundle.modules["/client/test.mjs"]["url"]
             self.assertRegex(url, r"^/client/test\.[a-f0-9]{16}\.mjs$")
             self.assertIn(f'src="{url}"', page)
@@ -175,6 +217,38 @@ class BuildTests(unittest.TestCase):
             command(self.root, "build", "app.scm", success=False),
         )
         self.assertFalse(self.dist.exists())
+
+    def test_style_reload(self):
+        """A CSS-only edit changes both the class and the cache key."""
+        port = free_port()
+        entry = self.root / "app.scm"
+        source = """
+          (import (scheme base) (roadrunner) (css))
+          (define-style card (color red))
+          (define-app app
+            (define-styles theme card)
+            (define-page (index)
+              `(html (head ,(style-link theme))
+                 (body (p (@ (class ,(style-class card))) "Hello")))))
+          (serve app)
+        """
+        origin = f"http://127.0.0.1:{port}"
+        entry.write_text(source)
+        with running(self.root, "dev", entry, "--port", str(port)) as process:
+            wait_for(origin, b"Hello", process)
+            with urlopen(origin, timeout=2) as response:
+                html = response.read().decode()
+            link = re.search(r'/_rr/[a-f0-9]+[.]css', html)[0]
+            scope = re.search(r'rr-[a-f0-9]{20}', html)[0]
+            wait_for(origin + link, b"color: red;", process)
+            entry.write_text(source.replace("color red", "color blue"))
+            wait_for(origin, b"Hello", process, absent=link.encode())
+            with urlopen(origin, timeout=2) as response:
+                updated = response.read().decode()
+            self.assertNotIn(scope, updated)
+            self.assertNotIn(link, updated)
+            new_link = re.search(r'/_rr/[a-f0-9]+[.]css', updated)[0]
+            wait_for(origin + new_link, b"color: blue;", process)
 
     def test_dev_reload(self):
         port = free_port()

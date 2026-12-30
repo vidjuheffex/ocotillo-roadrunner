@@ -80,15 +80,27 @@ wheels = [
 ]
 
 [[package]]
-name = "ocotillo-reactive"
-version = "0.6.14"
+name = "ocotillo-css"
+version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ocotillo-scheme" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/23/ea/11facfa2eed3d636e8141b91fcc24487f9447faefaa75a558fac14297def/ocotillo_reactive-0.6.14.tar.gz", hash = "sha256:52a6f1374aa4e9ea656d59d3efeb20712288138c68abff9f6f060ac217e5f4d9", size = 13366, upload-time = "2026-12-30T04:13:03.659Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/96/78/a8fc33872b80cdfd076c99101b43d51189288ce3df6bdd7b20f235afa1b9/ocotillo_css-0.2.0.tar.gz", hash = "sha256:2842c8b4202b5e10af1166a060606b083ad9d3feb903568aed46ac6658c5b1fe", size = 15076, upload-time = "2026-12-30T21:29:29.918Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2b/5e/af711195e4131a1ec6ebe617bd1d5bce0e7f2d9e2210aeadc6cbfe741aab/ocotillo_reactive-0.6.14-py3-none-any.whl", hash = "sha256:938eb795e3217814a46bf84a35e8c323fb180b36cb5db1fa7ae00fa06e28326b", size = 15963, upload-time = "2026-12-30T04:13:02.728Z" },
+    { url = "https://files.pythonhosted.org/packages/8c/3b/d33860aafb2543d6e1a845e9ff451d3e1dd9ec8c69eebe8dd0369f0d0baf/ocotillo_css-0.2.0-py3-none-any.whl", hash = "sha256:26b4072aa24e7f3bd30e8476f601fd335c75a7478686349d7332cbb6db7d61d9", size = 7495, upload-time = "2026-12-30T21:29:29.202Z" },
+]
+
+[[package]]
+name = "ocotillo-reactive"
+version = "0.7.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "ocotillo-scheme" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/26/70/6f4382cee71bbcb29fb692336fb452a45d08c5f78d521bb65f51a063d89c/ocotillo_reactive-0.7.0.tar.gz", hash = "sha256:02be3c7bcb5fb8e213a20df85d587a7ba1992270c9960abb9a3f10a45dd2887d", size = 25293, upload-time = "2026-12-30T21:35:12.841Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/50/f4/6ae9f78f65414150a900c08082e3f2f7ca60610053e08a0e99b89c921f0b/ocotillo_reactive-0.7.0-py3-none-any.whl", hash = "sha256:88226341d6a447a736954e1117ee58fb0cc917bb6826be9c53144b97ca081329", size = 28410, upload-time = "2026-12-30T21:35:11.99Z" },
 ]
 
 [[package]]
@@ -96,6 +108,7 @@ name = "ocotillo-roadrunner"
 version = "0.0.0"
 source = { editable = "." }
 dependencies = [
+    { name = "ocotillo-css" },
     { name = "ocotillo-scheme" },
     { name = "starlette" },
     { name = "uvicorn" },
@@ -114,7 +127,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "ocotillo-reactive", marker = "extra == 'reactive'", specifier = "==0.6.14" },
+    { name = "ocotillo-css", specifier = "==0.2.0" },
+    { name = "ocotillo-reactive", marker = "extra == 'reactive'", specifier = "==0.7.0" },
     { name = "ocotillo-scheme", specifier = ">=0.16.6" },
     { name = "starlette", specifier = ">=0.49.1,<2" },
     { name = "uvicorn", specifier = ">=0.34,<1" },

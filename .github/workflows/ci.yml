@@ -37,7 +37,7 @@ jobs:
         run: |
           node --version
           uv run --locked --with playwright playwright install --with-deps chromium
-          uv run --locked --with playwright python tests/browser.py
+          uv run --locked --extra reactive --with playwright python tests/browser.py --reactive
 
   docs:
     name: Build documentation

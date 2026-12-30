@@ -24,7 +24,7 @@ class ServiceTests(unittest.TestCase):
           (define-service (add a b) (+ a b))
           (define-service (secret) "private")
           (define-service (fail) (error "sensitive detail"))
-          (define-service (bad) (list 1 2))
+          (define-service (bad) 'unsupported)
           (define-service (ping) #t)
           (make-app (list (service-route echo) (service-route add)
                           (service-route fail) (service-route bad)
@@ -43,6 +43,62 @@ class ServiceTests(unittest.TestCase):
             self.assertEqual(reply.json(), value)
         self.assertEqual(self.client.post("/_rpc/add", json=[3, 4]).json(), 7)
         self.assertIs(self.client.post("/_rpc/ping", json=[]).json(), True)
+
+    def test_nested_values(self):
+        for value in [
+            ["list"],
+            ["vector"],
+            ["list", ["vector", 2, False], ["list", "🌵"]],
+        ]:
+            reply = self.client.post("/_rpc/echo", json=[value])
+            self.assertEqual(reply.json(), value)
+        for value in [["bogus"], ["record", "unknown"], ["list", None], ["vector", {}]]:
+            self.assertEqual(
+                self.client.post("/_rpc/echo", json=[value]).status_code, 400
+            )
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node")
+    def test_record_codec_on_both_targets(self):
+        declaration = """
+          (define-record-type point (point-at x y) point? (x point-x) (y point-y))
+          (register-rpc-record! "point-v1" point?
+            (lambda (p) (list (point-x p) (point-y p))) point-at)
+        """
+        app = ocotillo.eval(
+            "(import (scheme base) (roadrunner) (roadrunner wire))"
+            + declaration
+            + """
+            (define-service (flip p)
+              (list (point-at (point-y p) (point-x p)) (vector "ok" #t)))
+            (make-app (service-route flip))"""
+        )
+        client = TestClient(app)
+        reply = client.post("/_rpc/flip", json=[["record", "point-v1", 3, 7]])
+        self.assertEqual(
+            reply.json(), ["list", ["record", "point-v1", 7, 3], ["vector", "ok", True]]
+        )
+        bad = client.post("/_rpc/flip", json=[["record", "point-v1", 1]])
+        self.assertEqual(bad.status_code, 400)
+        program = ocotillo.compile_javascript(
+            "(import (scheme base) (ocotillo futures) (roadrunner rpc) (roadrunner wire))"
+            + declaration
+            + """
+            (define flip (remote-service "flip"))
+            (define result (await (flip (point-at 3 7))))
+            (unless (and (= 7 (point-x (car result))) (vector? (cadr result)))
+              (error "invalid structured reply"))"""
+        )
+        output = node(
+            """
+            globalThis.location = {origin:"https://example.test"};
+            globalThis.fetch = async (url, options) => {
+              console.log(new TextDecoder().decode(options.body));
+              return new Response("""
+            + repr(reply.text)
+            + ") };\n"
+            + program
+        )
+        self.assertEqual(output, '[["record","point-v1",3,7]]')
 
     def test_exposure(self):
         self.assertEqual(self.client.post("/_rpc/secret", json=[]).status_code, 404)
@@ -95,7 +151,7 @@ class ServiceTests(unittest.TestCase):
               (import (scheme base) (ocotillo futures))
               (unless (and (await (ping))
                            (= 42 (await (add 19 23)))
-                           (guard (e (else #t)) (await (add 1 (list 2))) #f))
+                           (guard (e (else #t)) (await (add 1 'unsupported)) #f))
                 (error "Unexpected RPC result"))))
           (make-app (list (client-route module)))
         """

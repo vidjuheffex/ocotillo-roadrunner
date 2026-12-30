@@ -1,2 +1,4 @@
 include examples/*.scm
 include tests/browser.py
+include tests/*.scm
+recursive-include examples/issues *.scm *.sld *.md

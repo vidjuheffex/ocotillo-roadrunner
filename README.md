@@ -28,6 +28,8 @@ Open http://127.0.0.1:8000. For a [browser Scheme example](docs/staging.md),
 run `uv run ocotillo examples/counter.scm` instead. Try
 `uv run ocotillo examples/greeting.scm` for an [application with a page,
 a service and a browser event handler](docs/rpc.md).
+Run `uv run roadrunner dev examples/forms.scm` to try a
+[service form](docs/rpc.md#service-forms) with JavaScript on or off.
 
 ```scheme
 (import (scheme base) (roadrunner))
@@ -49,6 +51,44 @@ a service and a browser event handler](docs/rpc.md).
 
 (serve app)
 ```
+
+## Try reactive pages
+
+See [clicks.scm](examples/clicks.scm) for the smallest example of
+`define-client` and inline `client` views with ordinary event lambdas.
+[props.scm](examples/props.scm) passes request values to both kinds of views.
+[Server rendering and hydration](docs/rpc.md#server-rendering-and-hydration)
+let the browser reuse initial HTML and keep edits made while scripts load.
+[lifecycle.scm](examples/lifecycle.scm) shows mount hooks, cleanup and
+recovery from a failed component.
+
+Start the task board with the Reactive extra.
+
+```sh
+uv run --extra reactive roadrunner dev examples/tasks.scm
+```
+
+Open [the local board](http://localhost:8000). The demo shares a SQLite
+database across tabs. See [reactive pages](docs/rpc.md#reactive-mutations)
+for writes, [components](docs/rpc.md#reusable-client-components) for local
+state and [search](docs/rpc.md#reactive-service-calls) for cancellable reads.
+Use `--port 8011` to run a second example alongside it.
+
+Try [state-preserving reload](docs/deployment.md#state-preserving-reload)
+with `uv run --extra reactive roadrunner dev examples/components.scm`. Increment a counter,
+edit the button label and save. The counter keeps its value in that tab.
+
+Try [reactive layouts](docs/rpc.md#reactive-layouts) with
+`uv run --extra reactive roadrunner dev examples/navigation.scm`. The header counter keeps
+its value while Home and Notes mount their own fresh components.
+
+## Try the issue tracker
+
+Run `uv run --extra reactive roadrunner dev examples/issues/app.scm` from the repository root.
+Open [Flight](http://127.0.0.1:8000/) to create, edit, filter and delete
+issues with or without JavaScript. [Read the Scheme source](examples/issues/app.scm)
+or explore [Scheme stylesheets](docs/styling.md) and [layouts, navigation and redirects](docs/rpc.md#issue-tracker).
+The local demo stores issues in `roadrunner-issues.sqlite3`.
 
 ## Build and run
 

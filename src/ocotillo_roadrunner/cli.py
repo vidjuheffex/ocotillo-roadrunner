@@ -10,6 +10,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from ocotillo import libraries as resolver
+
 from .deployment import Deployment, inventory
 from .transport import serve
 
@@ -47,8 +49,13 @@ def build(entry, output, libraries):
         subprocess.run(
             _ocotillo(entry, libraries, "build", "-o", str(root / "server")), check=True
         )
+        # Generated view files live outside the source project. Resolve
+        # imports from the application entry before its launcher runs.
+        settings = resolver.source_settings(entry, library_path=libraries)
         deployment = Deployment(
-            root, building=True, library_path=[*libraries, str(entry.parent)]
+            root,
+            building=True,
+            library_path=settings.library_path + settings.package_path,
         )
         deployment.initialize()
         previous = Path(temp) / "previous"
@@ -96,7 +103,7 @@ def _snapshot(roots):
     return files
 
 
-def dev(entry, libraries):
+def dev(entry, libraries, port=None):
     """Restart a fresh Scheme process after edits, including after syntax errors."""
     entry = entry.resolve(strict=True)
 
@@ -110,13 +117,54 @@ def dev(entry, libraries):
     if env.get("OCOTILLO_LIBRARY_PATH"):
         search.append(env["OCOTILLO_LIBRARY_PATH"])
     env["OCOTILLO_LIBRARY_PATH"] = os.pathsep.join(search)
+    env["RR_DEV_ENTRY"] = str(entry)
+    if port is not None:
+        if not 1 <= port <= 65535:
+            raise ValueError("dev: expected port in 1–65535")
+        env["RR_DEV_PORT"] = str(port)
+    with tempfile.TemporaryDirectory() as temp:
+        env["RR_DEV_ADDRESS"] = str(Path(temp) / "port")
+        _supervise(entry, libraries, env)
+
+
+def _supervise(entry, libraries, env):
+    """Rediscover configured Scheme roots on each generation."""
+    command = [sys.executable, "-m", "ocotillo_roadrunner.development", *libraries]
+    project = next(
+        (
+            p / "pyproject.toml"
+            for p in entry.parents
+            if (p / "pyproject.toml").is_file()
+        ),
+        None,
+    )
+    env["RR_DEV_ROOTS"] = str(Path(env["RR_DEV_ADDRESS"]).with_name("roots"))
+    extra = Path(env["RR_DEV_ROOTS"])
     while True:
+        roots = {entry.parent, *(Path(p).resolve() for p in libraries)}
+        try:
+            settings = resolver.source_settings(entry, library_path=libraries)
+            roots.update(settings.library_path + settings.package_path)
+        except (resolver.Error, ValueError, OSError):
+            # The child reports the configuration error to the browser.
+            pass
+        extra.write_text("")
         before = _snapshot(roots)
-        child = subprocess.Popen(_ocotillo(entry, libraries), env=env)
+        config = project.stat().st_mtime_ns if project and project.exists() else None
+        env["RR_DEV_GENERATION"] = str(time.time_ns())
+        child = subprocess.Popen(command, env=env)
         try:
             while True:
                 time.sleep(0.4)
-                if before != _snapshot(roots):
+                # A program can pass additional paths to compile-client-module.
+                discovered = {Path(p) for p in extra.read_text().splitlines()} - roots
+                if discovered:
+                    roots.update(discovered)
+                    before.update(_snapshot(discovered))
+                modified = (
+                    project.stat().st_mtime_ns if project and project.exists() else None
+                )
+                if config != modified or before != _snapshot(roots):
                     print("Source changed, restarting", flush=True)
                     break
                 if child.poll() == 0:
@@ -144,6 +192,8 @@ def main():
         command.add_argument(
             "--library-path", action="append", default=[], metavar="DIR"
         )
+        if name == "dev":
+            command.add_argument("--port", type=int)
         if name == "build":
             command.add_argument("-o", "--output", type=Path, default=Path("dist"))
     command = commands.add_parser("serve", help="launch a trusted application build")
@@ -155,7 +205,7 @@ def main():
         if args.command == "build":
             build(args.entry, args.output, args.library_path)
         elif args.command == "dev":
-            dev(args.entry, args.library_path)
+            dev(args.entry, args.library_path, args.port)
         else:
             launch(args.directory, args.host, args.port)
     except KeyboardInterrupt:

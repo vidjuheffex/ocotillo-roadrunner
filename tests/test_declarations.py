@@ -1,3 +1,6 @@
+import html
+import json
+import re
 import shutil
 import unittest
 from unittest.mock import patch
@@ -16,6 +19,232 @@ def application(body):
 
 
 class DeclarationTests(unittest.TestCase):
+    def test_automatic_styles(self):
+        """Keep shared rules cacheable and isolate render-time CSS by request."""
+        client = TestClient(ocotillo.eval("""
+          (import (scheme base) (roadrunner) (css))
+          (define-style outside (padding 1rem))
+          (define (badge color) (style (color ,color) ("&:hover" (opacity 0.8))))
+          (define-app app
+            (styles (rule "body" (margin 0)))
+            (define-style base (display flex))
+            (define-page (index request)
+              (let* ((busy? (request-query-param request "busy"))
+                     (tone (badge (if busy? "red" "blue"))))
+                `(html (@ (lang "en"))
+                   (body (p (@ (class ,(list "tag" base #f (list base (and busy? outside)) tone))))
+                         (p (@ (class ,tone)))))))
+            (define-page (missing)
+              (sxml-response `(html (body (p (@ (class ,outside)) "Missing"))) 404))
+            (define-page (about)
+              `(html (head (title "About")) (body (p (@ (class ,base)))))))
+          app
+        """))
+        first = client.get("/?busy=yes").text
+        second = client.get("/").text
+        self.assertIn('<html lang="en"><head>', first)
+        self.assertEqual(first.count("<style "), 1)
+        self.assertIn("padding: 1rem", first)
+        self.assertEqual(first.count("color: red;"), 1)
+        self.assertIn("&:hover", first)
+        self.assertNotIn("color: red", second)
+        self.assertNotIn("padding:", second)
+        self.assertIn("color: blue", second)
+        self.assertEqual(first, client.get("/?busy=yes").text)
+        missing = client.get("/missing")
+        self.assertEqual(missing.status_code, 404)
+        self.assertIn("padding: 1rem", missing.text)
+        static = client.get("/about").text
+        self.assertIn("<head><title>About</title><link", static)
+        self.assertNotIn("<style ", static)
+        url = re.search(r"/_rr/[a-f0-9]+[.]css", static)[0]
+        self.assertIn(url, first)
+        css = client.get(url).text
+        self.assertIn("margin: 0", css)
+        self.assertIn("display: flex", css)
+        self.assertNotIn("color:", css)
+        names = re.findall(r'class="([^"]+)"', first)
+        tag, base, outside, tone = names[0].split()
+        self.assertEqual(tag, "tag")
+        self.assertIn(f".{base} ", css)
+        self.assertIn(f".{outside} ", first)
+        self.assertEqual(names[1], tone)
+
+    def test_client_views(self):
+        """Stage browser arguments and reachable helpers once per page."""
+        with patch.object(
+            ocotillo, "compile_javascript", return_value=""
+        ) as compile_js:
+            client = application("""
+              (define-page (index)
+                `(main ,(card (+ 1 2)) ,(card (+ 1 2)) ,(client (badge 0))))
+              (define-page (about) '(p "Static"))
+              (define-client (card n) (badge n))
+              (define-client (badge n) (import (scheme char)) `(span ,n))
+              (define-client (unused) (import (unused library)) "other")
+            """)
+            compile_js.assert_called_once()
+            source = compile_js.call_args.args[0]
+            self.assertIn("(card (vector-ref rr:props 0))", source)
+            self.assertIn("(define (badge n)", source)
+            self.assertIn("(scheme char)", source.split("(define document")[0])
+            self.assertNotIn("unused", source)
+            self.assertEqual(client.get("/").text.count("<template"), 3)
+            self.assertEqual(client.get("/about").text, "<p>Static</p>")
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node")
+    def test_server_captures(self):
+        """Decode setup and event snapshots without recompiling per request."""
+        client = application("""
+          (define-page (index request)
+            (client ((initial (list (request-query-param request "q") #t)))
+              (define first (car initial)))
+            (let* ((name (request-query-param request "q"))
+                   (label (vector "Hello " name)))
+              `(html (body
+                (button (@ (onclick ,(client ((parts label))
+                    (set! event.target.textContent
+                          (string-append (vector-ref parts 0) first
+                                         (vector-ref parts 1)))))) "Go")))))
+        """)
+        module = client.get("/_rr/index.mjs").text
+        for name in ("First user", "Second user"):
+            page = client.get("/", params={"q": name}).text
+            attrs = dict(re.findall(r'(data-rr-[\w-]+)="([^"]*)"', page))
+            data = json.dumps({key: html.unescape(v) for key, v in attrs.items()})
+            self.assertNotIn(name, module)
+            result = node(
+                f"const attrs = {data}\n"
+                + """
+                const el = {
+                  getAttribute(key) { return attrs[key] },
+                  addEventListener(type, fn) { this[type] = fn }
+                }
+                globalThis.document = {
+                  querySelector() { return el },
+                  querySelectorAll() { return [el] }
+                }
+                """
+                + module
+                + """
+                el.click({target: el})
+                console.log(el.textContent)
+                """
+            )
+            self.assertEqual(result, f"Hello {name}{name}")
+            self.assertEqual(client.get("/_rr/index.mjs").text, module)
+
+    def test_client_inputs(self):
+        """Transfer each input once and keep server expressions out of the module."""
+        with patch.object(ocotillo, "compile_javascript", return_value="") as compiler:
+            client = application("""
+              (define-page (index)
+                (let ((name "Ada") (age 30))
+                  `(main
+                    ,(client (name age) `(p ,name ,age ,name))
+                    ,(client ((who name) (next (+ age 1))) `(p ,who ,next))
+                    ,(client () (start!) (render!)))))
+            """)
+            source = compiler.call_args.args[0]
+            self.assertNotIn("(+ age 1)", source)
+            self.assertIn("(start!)", source)
+            page = html.unescape(client.get("/").text)
+            self.assertEqual(page.count('["vector","Ada",'), 2)
+            self.assertIn("<p>Ada30Ada</p>", page)
+            self.assertIn('["vector","Ada",30]', page)
+            self.assertIn('["vector","Ada",31]', page)
+
+    def test_initial_component_html(self):
+        """Render request data as text without invoking handlers or browser APIs."""
+        with patch.object(ocotillo, "compile_javascript", return_value=""):
+            client = application("""
+              (define-client (counter start)
+                (define-reactive n start)
+                `(button (@ (onclick ,(lambda (e) (set! n (+ n 1)))))
+                   ,(number->string n)))
+              (define-page (index r)
+                (let ((q (request-query-param r "q")))
+                  `(html (body
+                    ,(counter 10) ,(counter 20)
+                    ,(client (q) `(p ,q))
+                    ,(client () (define x (js-global "location")) `(p ,x.host))
+                    ,(client (browser-only) '(span "client only"))
+                    ,(client '(script "unsafe"))))))
+            """)
+            page = client.get("/", params={"q": "<b>A</b>"}).text
+            self.assertIn("<button>10</button>", page)
+            self.assertIn("<button>20</button>", page)
+            self.assertIn("<p>&lt;b&gt;A&lt;/b&gt;</p>", page)
+            self.assertEqual(page.count("data-rr-hydrate"), 3)
+            self.assertEqual(page.count("<template"), 6)
+            for value in ("client only", "unsafe", "onclick", "js-global"):
+                self.assertNotIn(value, page)
+
+    def test_duplicate_client_inputs(self):
+        with self.assertRaisesRegex(SchemeError, "duplicate or reserved input"):
+            application("""
+              (define-page (index)
+                `(main ,(client ((who 1) (who 2)) who)))
+            """)
+
+    def test_compiled_views(self):
+        """Compile Scheme once and keep page bindings out of renderer scope."""
+        with (
+            patch.object(ocotillo, "compile_javascript", return_value=""),
+            patch.object(ocotillo, "load", wraps=ocotillo.load) as compile_view,
+        ):
+            client = application("""
+              (define private "never send")
+              (define-client (label n)
+                (import (scheme char))
+                (define-syntax twice (syntax-rules () ((_ x) (+ x x))))
+                (define-reactive count n)
+                (define-computed total
+                  (let loop ((i count) (sum 0))
+                    (if (zero? i) sum (loop (- i 1) (+ sum (twice i))))))
+                `(p ,(string-upcase "total") " " ,total))
+              (define-page (index)
+                `(html (body ,(label 3) ,(label 4) ,(client `(p ,private)))))
+            """)
+            for _ in range(2):
+                page = client.get("/").text
+                self.assertIn("<p>TOTAL 12</p>", page)
+                self.assertIn("<p>TOTAL 20</p>", page)
+                self.assertNotIn("never send", page)
+                self.assertEqual(page.count("data-rr-hydrate"), 2)
+            compile_view.assert_called_once()
+
+    def test_mutable_view_inputs_are_isolated(self):
+        """A view cannot change another mount's props or a later request."""
+        with patch.object(ocotillo, "compile_javascript", return_value=""):
+            client = application("""
+              (define shared (vector "original"))
+              (define-client (edit v)
+                (vector-set! v 0 "changed")
+                `(p ,(vector-ref v 0)))
+              (define-page (index)
+                `(html (body ,(edit shared)
+                             ,(client (shared) `(p ,(vector-ref shared 0))))))
+            """)
+            for _ in range(2):
+                page = client.get("/").text
+                self.assertIn("<p>changed</p>", page)
+                self.assertIn("<p>original</p>", page)
+                self.assertEqual(page.count("&quot;original&quot;"), 2)
+
+    def test_server_capture_is_explicit(self):
+        """Leave quoted data alone and reject non-transferable values."""
+        with patch.object(ocotillo, "compile_javascript", return_value=""):
+            client = application("""
+              (define-page (index request)
+                `(main ,(client '(server missing))))
+              (define-page (bad request)
+                `(main ,(client ((f (lambda () 1))) f)))
+            """)
+            self.assertIn('data-rr-1=""', client.get("/").text)
+            with self.assertRaisesRegex(SchemeError, "unsupported value"):
+                client.get("/bad")
+
     def test_page_links(self):
         client = application("""
           (define-page (index)
@@ -127,7 +356,7 @@ class DeclarationTests(unittest.TestCase):
             `(html (body
               (p ,(request-query-param request "q"))
               (button (@ (onclick ,(client (set! event.target.textContent "OK")))
-                         (onfocus ,(client (set! event.target.textContent "Ready")))) "A")
+                         (onfocus ,(lambda (e) (set! e.target.textContent "Ready")))) "A")
               (button (@ (onclick ,(client (set! event.target.textContent "OK")))) "B"))))
         """)
         attack = "<script>window.injected=true</script>"
@@ -207,6 +436,18 @@ class DeclarationTests(unittest.TestCase):
               (define secret 41)
               (define-page (index) (client (+ secret 1)) '(html (body "Hi")))
             """)
+
+    def test_invalid_reactive_directives(self):
+        for field, message in [
+            ("(href ,(reactive url))", "unsupported reactive binding"),
+            ("(value ,(bind (+ n 1)))", "invalid reactive expression"),
+            ("(disabled ,(bind ready))", "unsupported reactive binding"),
+        ]:
+            with (
+                self.subTest(field=field),
+                self.assertRaisesRegex(SchemeError, message),
+            ):
+                application(f"(define-page (index) `(input (@ {field})))")
 
     def test_boundary_errors(self):
         with self.assertRaisesRegex(

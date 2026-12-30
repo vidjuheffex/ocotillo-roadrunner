@@ -1,0 +1,31 @@
+(import (scheme base) (roadrunner))
+(define-app app
+  ;; Both compilers expand the local macro and compile the named let.
+  (define-client (factorial n)
+    (define-syntax times (syntax-rules () ((_ x y) (* x y))))
+    (define-reactive value n)
+    (define-computed answer
+      (let loop ((i value) (acc 1))
+        (if (= i 0) acc (loop (- i 1) (times i acc)))))
+    `(button (@ (onclick ,(lambda (e) (set! value (+ value 1))))) ,answer))
+
+  (define-page (numbers)
+    `(html (body ,(factorial 4) ,(factorial 5))))
+  (define-client (ready)
+    (define (mounted node)
+      (define window (js-global "window"))
+      (set! window.mountCount (if (js-undefined? window.mountCount) 1 2)))
+    `(p (@ (ref ,mounted)) "Ready"))
+  (define-client (local)
+    (browser-only)
+    '(p "Browser only"))
+  (define-page (index)
+    `(html (body
+             ,(ready)
+             ,(client '(input (@ (value "Initial"))))
+             ,(local)
+             ,(client (browser-only) '(span "Inline"))
+             ,(client ()
+                (define location (js-global "location"))
+                `(p ,(if location "Browser API" "Missing")))))))
+(serve app)

@@ -8,3 +8,6 @@ build/
 /web/dist/
 /docs/api-reference.md
 .DS_Store
+
+/roadrunner-tasks.sqlite3*
+/roadrunner-issues.sqlite3*

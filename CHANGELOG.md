@@ -4,6 +4,44 @@
 
 ### Added
 
+- Use Ocotillo CSS styles directly in class attributes, combine conditional
+  classes and update custom properties with `css-vars`. Roadrunner bundles
+  app-level styles automatically.
+
+- Preserve shared reactive components during navigation and dispose views
+  inside `main` on departure. Try `examples/navigation.scm`.
+
+- Try a SQLite issue tracker with shared layouts, enhanced navigation,
+  local service redirects and optional field feedback in `examples/issues/`.
+
+- Submit HTML forms directly to Scheme services with native POST, optional
+  asynchronous submission and field validation through `invalid`.
+
+- Keep compatible reactive and transient values across development reloads,
+  including keyed children. Reset individual bindings when initializers change.
+
+- Recover failed components with `boundary`, register `on-mount` and
+  `on-dispose` hooks, and inspect hydration mismatches in development.
+
+- Compile component bodies with Ocotillo on both targets. Packaged builds
+  include precompiled Python renderers for the initial HTML.
+- Render supported client views in the initial HTML. Hydrate nested and
+  keyed controls in place, including edits made before the module loads.
+  Use `(browser-only)` to defer a view explicitly.
+
+- Exchange lists, vectors and registered records directly through Scheme services.
+- Use `action` in both SXML contexts, `keyed` for component calls and reactive
+  mutations for the task board's serialized snapshot saves.
+- Reload development pages after shared library changes and display browser
+  and startup errors with Scheme form locations when available.
+- Abort superseded service reads for Reactive resources. Try city search
+  in `examples/search.scm` and a persistent task board in `examples/tasks.scm`.
+- Compose independent client components with ordinary Scheme procedures.
+  Try nested bindings and keyed counters in `examples/components.scm`.
+- Support two-way form bindings, reactive SXML regions and cleanup of
+  listeners and watchers when a region changes. Try keyed replies that
+  preserve local notes on reorder, batched undo and server calls in
+  `examples/reactive.scm` using the Reactive development checkout.
 - Run a development server with source reload using `roadrunner dev`.
 - Package precompiled Python, fingerprinted ES modules, declared static
   directories and a manifest with `roadrunner build`. Launch a relocated

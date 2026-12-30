@@ -1,5 +1,6 @@
 """Private ASGI transport for the (roadrunner) Scheme library."""
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from re import fullmatch
@@ -14,7 +15,7 @@ from starlette.responses import Response
 from starlette.routing import Mount, Route, compile_path, replace_params
 from starlette.staticfiles import StaticFiles
 
-from .deployment import current
+from .deployment import current, digest
 
 
 def _token(value):
@@ -90,6 +91,41 @@ def page_url(path, values):
     return quote(result, safe="/")
 
 
+def inline_css(source):
+    """Prevent a CSS string or comment from ending an HTML raw text element."""
+    return str(source).replace("</", "<\\/")
+
+
+def style_class(source):
+    """Name a component by its serialized declarations, independent of import order."""
+    return "rr-" + digest(str(source).encode())[:20]
+
+
+@dataclass(frozen=True)
+class Stylesheet:
+    url: str
+    response: Outgoing
+
+
+def style_route(parts):
+    """Combine trusted CSS fragments once per application in first-use order."""
+    data = "".join(dict.fromkeys(map(str, parts))).encode()
+    url = f"/_rr/{digest(data)}.css"
+    deployment = current.get()
+    if deployment:
+        deployment.stylesheet(url, data)
+    headers = (
+        (b"content-type", b"text/css; charset=utf-8"),
+        (b"cache-control", b"public, max-age=31536000, immutable"),
+    )
+    return Stylesheet(url, Outgoing(200, headers, data))
+
+
+def style_url(sheet):
+    """Return the same public URL at build time and on a running server."""
+    return sheet.url
+
+
 def module_route(path, url, response):
     """Preserve the declared URL alongside its cacheable build URL."""
     return ModuleRoute(str(path), str(url), response)
@@ -106,6 +142,11 @@ def static_route(prefix, directory):
     if not directory.is_dir():
         raise ValueError("static-route: expected an existing directory")
     return Static(prefix, directory)
+
+
+def response_p(value):
+    """Allow a page to return an explicit response, such as a 404."""
+    return isinstance(value, Outgoing)
 
 
 def make_response(status, headers, body):
@@ -186,7 +227,15 @@ def _endpoint(methods, limit):
         result = handler(Incoming(request, body))
         if not isinstance(result, Outgoing):
             raise TypeError("Roadrunner handler must return a response")
-        response = Response(result.body, status_code=result.status)
+        body = result.body
+        if getattr(request.app.state, "rr_dev", False) and any(
+            key == b"content-type" and value.lower().split(b";")[0] == b"text/html"
+            for key, value in result.headers
+        ):
+            from .development import inject
+
+            body = inject(body)
+        response = Response(body, status_code=result.status)
         response.raw_headers.extend(result.headers)
         return response
     return dispatch
@@ -223,7 +272,13 @@ class Application:
 
 
 def _expand_modules(routes):
+    styles = set()
     for route in routes:
+        if isinstance(route, Stylesheet):
+            if route.url not in styles:
+                styles.add(route.url)
+                yield Handler("GET", route.url, lambda request, body=route.response: body)
+            continue
         if not isinstance(route, ModuleRoute):
             yield route
             continue
@@ -279,4 +334,12 @@ def serve(app, host, port):
             raise ValueError("application entry must call serve exactly once")
         deployment.server = (app, str(host), port)
         return
-    uvicorn.run(app, host=str(host), port=port, workers=1, proxy_headers=False)
+    dev = "RR_DEV_GENERATION" in os.environ and str(host) in ("localhost", "127.0.0.1", "::1")
+    if dev:
+        from .development import install
+
+        port = int(os.getenv("RR_DEV_PORT", port))
+        Path(os.environ["RR_DEV_ADDRESS"]).write_text(str(port))
+        app.app.state.rr_dev = True
+        install(app.app)
+    uvicorn.run(app, host=str(host), port=port, workers=1, proxy_headers=False, access_log=not dev)

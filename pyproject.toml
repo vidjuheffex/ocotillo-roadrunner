@@ -8,12 +8,13 @@ license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.16"
 dependencies = [
     "ocotillo-scheme>=0.16.6",
+    "ocotillo-css==0.2.0",
     "starlette>=0.49.1,<2",
     "uvicorn>=0.34,<1",
 ]
 
 [project.optional-dependencies]
-reactive = ["ocotillo-reactive==0.6.14"]
+reactive = ["ocotillo-reactive==0.7.0"]
 
 [project.scripts]
 roadrunner = "ocotillo_roadrunner.cli:main"
@@ -34,7 +35,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-ocotillo_roadrunner = ["scheme/*.sld", "scheme/roadrunner/*.sld"]
+ocotillo_roadrunner = ["dev.js", "forms.js", "scheme/*.sld", "scheme/roadrunner/*.sld"]
 
 [tool.ocotillo]
 library-path = ["src/ocotillo_roadrunner/scheme"]

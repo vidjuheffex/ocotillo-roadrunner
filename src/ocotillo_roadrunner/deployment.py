@@ -1,9 +1,12 @@
 """Application initialization for ahead-of-time builds and their launchers."""
 
 import json
+import os
 import runpy
 import shutil
+import subprocess
 import sys
+import tempfile
 from contextvars import ContextVar
 from hashlib import sha256
 from importlib.metadata import version
@@ -47,6 +50,10 @@ class Deployment:
         self.server = None
         self.modules = {}
         self.static = {}
+        self.styles = {}
+        self.views = {}
+        self.renderers = {}
+        self.sources = {}
         self.metadata = {
             "format": 1,
             "ocotillo": ocotillo.__version__,
@@ -62,6 +69,20 @@ class Deployment:
                     raise ValueError(
                         f"incompatible {key} version, rebuild the application"
                     )
+
+    def stylesheet(self, url, data):
+        """Package a sheet once and verify the relocated copy before serving."""
+        if self.server is not None:
+            raise ValueError("styles must be declared before serve")
+        if url in self.styles:
+            return
+        file = self.root / "styles" / url.rsplit("/", 1)[1]
+        if self.building:
+            file.parent.mkdir(exist_ok=True)
+            file.write_bytes(data)
+        elif file.read_bytes() != data:
+            raise ValueError(f"modified stylesheet: {url}")
+        self.styles[url] = digest(data)
 
     def module(self, path, source, compile_js):
         """Compile once during packaging or load the matching file at launch."""
@@ -92,6 +113,54 @@ class Deployment:
         self.modules[path] = {"url": url, "source": source_hash, "sha256": fingerprint}
         return data.decode()
 
+    def renderer(self, page, source):
+        """Collect trusted page programs at build time, or reuse a compiled entry."""
+        key = digest(source.encode())
+        self.views[page] = key
+        if self.building:
+            self.sources[key] = source
+            return False
+        if self.saved.get("views", {}).get(page) != key or key not in self.renderers:
+            raise ValueError(f"unbuilt server view: {page}")
+        return self.renderers[key]
+
+    def _build_views(self):
+        """Build all renderers together so they share compiled dependencies."""
+        with tempfile.TemporaryDirectory(dir=self.root.parent) as work:
+            command = [
+                sys.executable,
+                "-m",
+                "ocotillo",
+                "build",
+                "-o",
+                str(self.root / "views"),
+            ]
+            for directory in self.library_path:
+                command.extend(["--library-path", str(directory)])
+            for key, source in self.sources.items():
+                entry = Path(work) / f"{key}.scm"
+                entry.write_text(source, encoding="utf-8")
+                command.append(str(entry))
+            # The app launcher selects its prebuilt tree for child processes.
+            # This build needs source libraries from the original project.
+            env = os.environ.copy()
+            env.pop("OCOTILLO_PREBUILT", None)
+            subprocess.run(command, check=True, env=env)
+
+    def _load_views(self):
+        """Load trusted prebuilt views before the app selects its own library tree."""
+        root = self.root / "views"
+        programs = json.loads((root / "ocotillo.json").read_text(encoding="utf-8"))
+        expected = set(self.saved["views"].values())
+        for program in programs["programs"]:
+            key = Path(program["source"]).stem
+            path = root / program["file"]
+            if key not in expected or path.parent != root or not path.is_file():
+                raise ValueError("invalid server view entry")
+            self.renderers[key] = runpy.run_path(str(path), run_name="__main__")[
+                "render"
+            ]
+
     def static_directory(self, prefix, directory):
         """Snapshot explicitly mounted directories and resolve them after relocation."""
         if self.server is not None:
@@ -116,6 +185,8 @@ class Deployment:
         previous = sys.dont_write_bytecode
         try:
             sys.dont_write_bytecode = True
+            if self.saved.get("views"):
+                self._load_views()
             launcher = self.root / "server" / "__main__.py"
             if not launcher.is_file():
                 raise ValueError("missing application launcher")
@@ -125,6 +196,8 @@ class Deployment:
             current.reset(token)
         if self.server is None:
             raise ValueError("application entry must call (serve app)")
+        if self.sources:
+            self._build_views()
         app, host, port = self.server
         manifest = dict(
             self.metadata,
@@ -133,6 +206,10 @@ class Deployment:
             routes=app.routes,
             files=inventory(self.root),
         )
+        if self.styles:
+            manifest["styles"] = self.styles
+        if self.views:
+            manifest["views"] = self.views
         if self.building:
             self.manifest.write_text(
                 json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"

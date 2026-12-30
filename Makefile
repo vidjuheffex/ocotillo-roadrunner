@@ -1,9 +1,13 @@
-.PHONY: test demo reference docs docs-serve dist check-wheel check
+.PHONY: reactive-dev test demo reference docs docs-serve dist check-wheel check
 .PHONY: release-initial release-patch release-minor release-major
 
 test:
 	uv run --locked ruff check src tests
 	uv run --locked python -m unittest discover -s tests -v
+
+reactive-dev:
+	uv sync --locked --inexact
+	uv pip install --no-deps --editable ../ocotillo-reactive
 
 demo:
 	uv run --locked ocotillo examples/hello.scm
