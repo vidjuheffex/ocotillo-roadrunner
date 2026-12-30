@@ -19,7 +19,7 @@
   links from page bindings with `url-for`.
 - Add optional browser imports and per-document initialization with a
   page-level `client` clause. Event handlers share its definitions.
-- Require ocotillo-scheme 0.16.5 or newer and encode browser RPC arguments
+- Require ocotillo-scheme 0.16.6 or newer and encode browser RPC arguments
   with the JavaScript target's SRFI 180 JSON writer.
 - Add `(roadrunner)` for Scheme-native HTTP routing, request accessors,
   response constructors and static files.
