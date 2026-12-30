@@ -81,3 +81,19 @@ are informational.
 uv run --locked --with playwright playwright install chromium
 uv run --locked --with playwright python tests/browser.py
 ```
+
+## Reactive compatibility probe
+
+To check whether the JavaScript target can import the same public Reactive
+library as Python, run this optional probe with Node installed.
+
+```sh
+uv run --locked --with ocotillo-reactive==0.6.13 python tools/check-reactive.py
+```
+
+With Ocotillo 0.16.5 the Python test passes. JavaScript compilation stops
+while importing `(srfi 211 identifier-syntax)` from `(reactive core)`.
+The probe exercises variable reads and assignments, a computed binding,
+watch notifications, undo and watcher disposal. It is separate from
+`make check` because Reactive browser support is pending upstream.
+Roadrunner has no runtime dependency on Reactive.

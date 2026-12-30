@@ -1,7 +1,8 @@
 ;;> Browser-side procedures for explicitly exposed Roadrunner services.
 (define-library (roadrunner rpc)
   (export remote-service)
-  (import (scheme base) (ocotillo fetch) (ocotillo futures) (ocotillo javascript))
+  (import (scheme base) (only (srfi 180) json-write)
+          (ocotillo fetch) (ocotillo futures) (ocotillo javascript))
   (begin
     (define (wire-value value)
       (if (or (string? value) (boolean? value)
@@ -15,18 +16,18 @@
     (define (remote-service name)
       (define location (js-global "location"))
       (define url (string-append location.origin "/_rpc/" name))
-      (define json (js-global "JSON"))
       (define identifier ((js-global "RegExp") "^[A-Za-z_][A-Za-z0-9_-]*$"))
       (unless (.test identifier name)
         (error "remote-service: invalid name"))
       (lambda args
-        (let ((body (.stringify json (vector->js-array (list->vector (map wire-value args))))))
+        (let ((out (open-output-string)))
+          (json-write (list->vector (map wire-value args)) out)
           (async
             (let ((reply (fetch url
                            `((method . "POST")
                              (redirect . error)
                              (headers . (("content-type" . "application/json")))
-                             (body . ,body)))))
+                             (body . ,(get-output-string out))))))
               (if (response-ok? reply)
                   (wire-value (response-json reply))
                   (error "remote-service: HTTP failure" name (response-status reply))))))))))

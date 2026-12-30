@@ -90,7 +90,46 @@ as `,(request-query-param request "name")` in a text node, run per request.
 - Each interactive page gets one external module, here `/_rr/index.mjs`.
   Use simple URL-safe page names. The module binds listeners to generated
   `data-rr-*` attributes. Reserve that prefix for Roadrunner. Pages without
-  handlers generate no browser module.
+  handlers or browser setup generate no browser module.
+
+## Share browser state across handlers
+
+Place a `(client ...)` clause immediately before the SXML template to run
+setup once when the module loads. This happens in each browser document.
+It runs after the generated DOM and service bindings are available and
+before Roadrunner attaches the event listeners. A page with only setup
+also gets a module.
+
+Run `uv run roadrunner dev examples/score.scm`. Each tab starts at zero.
+Both buttons use the same local variable and rendering procedure.
+
+```scheme
+(import (scheme base) (roadrunner))
+
+(define-app app
+  (define-page (index)
+    (client
+      (import (scheme char))
+      (define points 0)
+      (define (render!)
+        (set! score.textContent
+              (string-append (string-upcase "score") " " (number->string points))))
+      (render!))
+    `(html
+       (head (title "Score"))
+       (body
+         (output (@ (id "score")) "0")
+         (button (@ (onclick ,(client (set! points (+ points 1)) (render!)))) "Add")
+         (button (@ (onclick ,(client (set! points 0) (render!)))) "Reset")))))
+
+(serve app)
+```
+
+The optional first `import` form adds browser-compatible Scheme libraries
+to the module's existing imports of `(scheme base)`, `(ocotillo javascript)`
+and `(ocotillo futures)`. It is independent of the server imports. Use
+distinct names for local definitions, services and element IDs. Keep
+request-specific values in SXML text or data attributes.
 
 ## Explicit registration
 
