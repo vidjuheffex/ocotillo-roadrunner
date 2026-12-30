@@ -94,4 +94,4 @@ libraries needed at startup. Restart after edits. Allow external module
 scripts from your origin and serve any explicit native imports separately.
 Ocotillo includes the runtime features used by the program. Browsers need
 ES module support. No Node server, Python browser runtime or interpreter
-is required. RPC, reactive DOM integration and unified builds remain separate.
+is required. See [Calling Scheme services](rpc.md) for browser-to-server calls.

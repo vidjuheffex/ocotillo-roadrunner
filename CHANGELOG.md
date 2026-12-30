@@ -6,6 +6,8 @@
 
 - Compile browser Scheme at startup with `client-module` and `compile-client-module`,
   serve ES modules with `client-route` and pass initial text via `client-script`.
+- Expose fixed-arity Scheme services with `define-service` and `service-route`.
+  Browser procedures from `service-module` or `(roadrunner rpc)` return futures.
 - Require ocotillo-scheme 0.16.3 or newer.
 - Add `(roadrunner)` for Scheme-native HTTP routing, request accessors,
   response constructors and static files.

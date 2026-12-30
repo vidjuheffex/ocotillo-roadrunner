@@ -25,6 +25,7 @@ nav:
       - Getting started: getting-started.md
       - HTTP applications: http.md
       - Server and browser Scheme: staging.md
+      - Calling Scheme services: rpc.md
   - Reference:
       - API reference: api-reference.md
   - Development:

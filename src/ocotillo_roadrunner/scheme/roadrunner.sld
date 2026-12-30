@@ -1,6 +1,7 @@
 ;;> HTTP applications, SXML rendering and browser Scheme for Ocotillo.
 (define-library (roadrunner)
   (export client-module compile-client-module client-route client-script
+          define-service service-route service-module
           make-app route get post put patch delete static-route serve
           request-method request-path request-path-param
           request-query-values request-query-param
@@ -8,6 +9,8 @@
           request-body request-body-text
           make-response text-response sxml-response)
   (import (scheme base) (scheme case-lambda) (scheme write)
+          (only (srfi 180) json-write)
+          (prefix (only ocotillo_roadrunner.rpc service-name service-route) host:)
           (prefix (only ocotillo_roadrunner.staging compile-client) host:)
           (only (ocotillo python) list->python-list python-list->list make-tuple)
           (only (sxml serializer) srl:sxml->html-noindent)
@@ -20,6 +23,48 @@
   (begin
     (define (require-string who value)
       (if (string? value) value (error who "expected a string" value)))
+
+    (define-record-type <service>
+      (make-service name arity procedure)
+      service?
+      (name service-name)
+      (arity service-arity)
+      (procedure service-procedure))
+
+    ;;> Declare a fixed-arity Scheme service. Register it with \code{service-route}
+    ;;> to allow HTTP calls. The body runs only on the server.
+    (define-syntax define-service
+      (syntax-rules ()
+        ((_ (name arg ...) body ...)
+         (define name
+           (make-service (host:service-name (symbol->string 'name))
+                         (length '(arg ...)) (lambda (arg ...) body ...))))))
+
+    (define (service-result value)
+      (unless (or (string? value) (boolean? value)
+                  (and (exact-integer? value)
+                       (<= -9007199254740991 value 9007199254740991)))
+        (error "Unsupported service result"))
+      (let ((out (open-output-string)))
+        (json-write value out)
+        (get-output-string out)))
+
+    ;;> Return the POST route for a declared service at \code{/_rpc/name}.
+    (define (service-route service)
+      (host:service-route (service-name service) (service-arity service)
+                          (lambda args
+                            (service-result (apply (service-procedure service) args)))))
+
+    ;;> Compile a client module with local future-returning procedures for
+    ;;> the listed services. Supply one import form followed by browser code.
+    (define-syntax service-module
+      (syntax-rules ()
+        ((_ path (service ...) imports form ...)
+         (compile-client-module path
+           (append (list 'imports '(import (prefix (roadrunner rpc) rpc:)))
+                   (list (list 'define 'service
+                               (list 'rpc:remote-service (service-name service))) ...)
+                   '(form ...))))))
 
     (define-record-type <client>
       (make-client path response)

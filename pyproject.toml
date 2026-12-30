@@ -28,7 +28,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-ocotillo_roadrunner = ["scheme/*.sld"]
+ocotillo_roadrunner = ["scheme/*.sld", "scheme/roadrunner/*.sld"]
 
 [tool.ocotillo]
 library-path = ["src/ocotillo_roadrunner/scheme"]

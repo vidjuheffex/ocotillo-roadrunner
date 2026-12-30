@@ -14,7 +14,7 @@ routing and static files; Uvicorn serves the application.
 
 [Documentation](https://vidjuheffex.github.io/ocotillo-roadrunner/) ·
 [Getting started](docs/getting-started.md) · [HTTP applications](docs/http.md) ·
-[Testing and releases](docs/development.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
+[Scheme services](docs/rpc.md) · [Testing and releases](docs/development.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
 
 ## Run the demo
 

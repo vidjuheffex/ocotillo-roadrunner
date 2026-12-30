@@ -68,12 +68,12 @@ script contents or URLs from untrusted data without context-specific checks.
 
 ## Deployment and scope
 
-Phase 4.1 is a server-side Python-target library. The ASGI application can
+Roadrunner runs server handlers on the Python target. The ASGI application can
 also be hosted by Python ASGI tooling; the built-in server runs one worker.
 Handlers run synchronously on the server event-loop thread. Blocking operations
 block other requests in that process; cooperative Scheme suspension, streaming
 request/response APIs, worker management, WebSockets,
-RPC, reactive DOM and unified builds are intentionally not implemented here.
+reactive DOM and unified builds are intentionally not implemented here.
 Use an external reverse proxy for TLS/public deployment, configure proxy
 trust explicitly, and supervise/restart server processes as appropriate.
 No Ocotillo compiler, runtime or performance targets are changed.
