@@ -1,6 +1,7 @@
 ;;> HTTP applications, SXML rendering and browser Scheme for Ocotillo.
 (define-library (roadrunner)
-  (export client-module compile-client-module client-route client-script
+  (export define-app define-page url-for client
+          client-module compile-client-module client-route client-script
           define-service service-route service-module
           make-app route get post put patch delete static-route serve
           request-method request-path request-path-param
@@ -8,14 +9,14 @@
           request-header-values request-header
           request-body request-body-text
           make-response text-response sxml-response)
-  (import (scheme base) (scheme case-lambda) (scheme write)
+  (import (scheme base) (scheme case-lambda) (scheme char) (scheme write)
           (only (srfi 180) json-write)
           (prefix (only ocotillo_roadrunner.rpc service-name service-route) host:)
           (prefix (only ocotillo_roadrunner.staging compile-client) host:)
           (only (ocotillo python) list->python-list python-list->list make-tuple)
           (only (sxml serializer) srl:sxml->html-noindent)
           (prefix (only ocotillo_roadrunner.transport
-                        make-app make-route static-route serve
+                        make-app make-route static-route serve page-url
                         request-method request-path request-path-param
                         request-query-values request-header-values
                         request-body request-body-text make-response)
@@ -31,8 +32,8 @@
       (arity service-arity)
       (procedure service-procedure))
 
-    ;;> Declare a fixed-arity Scheme service. Register it with \code{service-route}
-    ;;> to allow HTTP calls. The body runs only on the server.
+    ;;> Declare a fixed-arity server procedure. Inside \code{define-app} this
+    ;;> exposes a POST endpoint. Otherwise register it with \code{service-route}.
     (define-syntax define-service
       (syntax-rules ()
         ((_ (name arg ...) body ...)
@@ -65,6 +66,203 @@
                    (list (list 'define 'service
                                (list 'rpc:remote-service (service-name service))) ...)
                    '(form ...))))))
+
+    (define-record-type <page>
+      (make-page name path template render)
+      page?
+      (name page-name)
+      (path page-path)
+      (template page-template)
+      (render page-render))
+
+    (define (default-page-path name)
+      (if (eq? name 'index) "/"
+          (string-append "/" (symbol->string name))))
+
+    ;;> Declare a GET page inside \code{define-app}. The name \code{index}
+    ;;> maps to \code{/}, other names to \code{/name}. Optionally supply
+    ;;> a request binding after the name and a path before the SXML template.
+    (define-syntax define-page
+      (syntax-rules ()
+        ((_ (name) template)
+         (define-page (name ignored-request) template))
+        ((_ (name) path template)
+         (define-page (name ignored-request) path template))
+        ((_ (name request) template)
+         (define-page (name request) (default-page-path 'name) template))
+        ((_ (name request) path template)
+         (define name
+           (make-page (symbol->string 'name) (string-copy (require-string "define-page" path))
+                      'template (lambda (request) template))))))
+
+    ;;> Return the root-relative URL for a page binding. Pass one string per
+    ;;> path parameter in declaration order. Values are URL-encoded.
+    (define (url-for page . values)
+      (unless (page? page) (error "url-for: expected a page"))
+      (host:page-url (page-path page)
+        (list->python-list (map (lambda (s) (require-string "url-for" s)) values))))
+
+    ;;> Define an isolated application. Services and pages in the body are
+    ;;> registered automatically. Ordinary definitions remain private.
+    (define-syntax define-app
+      (syntax-rules ()
+        ((_ name declaration ...)
+         (define name
+           (let () (collect-app () () declaration ...))))))
+
+    ;; Collect lexical bindings separately so a page may use a later service.
+    (define-syntax collect-app
+      (syntax-rules (define-service define-page define)
+        ((_ (defs ...) (items ...))
+         (begin defs ... (build-app (list items ...))))
+        ((_ (defs ...) (items ...) (define-service (name arg ...) body ...) rest ...)
+         (collect-app (defs ... (define-service (name arg ...) body ...))
+                      (items ... name) rest ...))
+        ((_ (defs ...) (items ...) (define-page (name arg ...) body ...) rest ...)
+         (collect-app (defs ... (define-page (name arg ...) body ...))
+                      (items ... name) rest ...))
+        ((_ (defs ...) items (define head body ...) rest ...)
+         (collect-app (defs ... (define head body ...)) items rest ...))
+        ((_ defs (items ...) route-expr rest ...)
+         (collect-app defs (items ... route-expr) rest ...))))
+
+    (define-record-type <handler>
+      (make-handler forms)
+      handler?
+      (forms handler-forms))
+
+    ;;> Stage browser expressions in an SXML event attribute. The callback
+    ;;> receives \code{event} and can refer to literal element IDs and services.
+    (define-syntax client
+      (syntax-rules ()
+        ((_ expr rest ...) (make-handler '(expr rest ...)))))
+
+    (define (tagged? form tag)
+      (and (pair? form) (eq? (car form) tag)))
+
+    (define (event-name key)
+      (let ((name (symbol->string key)))
+        (and (> (string-length name) 2)
+             (string-ci=? (substring name 0 2) "on")
+             (string-downcase (substring name 2 (string-length name))))))
+
+    ;; Inspect the literal template once. Never run the request handler here.
+    (define (page-bindings template)
+      (define bindings '())
+      (define ids '())
+      (define (attribute field)
+        (let ((key (car field)) (value (and (pair? (cdr field)) (cadr field))))
+          (cond
+            ((and (eq? key 'id) (string? value))
+             (set! ids (cons value ids)))
+            ((event-name key)
+             (unless (and (tagged? value 'unquote) (tagged? (cadr value) 'client))
+               (error "define-page: expected a client expression" key))
+             (let ((handler (cons key (cdr (cadr value)))))
+               (unless (assoc handler bindings)
+                 (let* ((index (+ 1 (length bindings)))
+                        (marker (string-append "data-rr-" (number->string index))))
+                   (set! bindings (cons (cons handler marker) bindings)))))))))
+      (define (visit node)
+        (when (pair? node)
+          (cond
+            ((tagged? node '@) (for-each attribute (cdr node)))
+            ((memq (car node) '(unquote unquote-splicing)) #f)
+            (else (for-each visit (cdr node))))))
+      (when (or (tagged? template 'quasiquote) (tagged? template 'quote))
+        (visit (cadr template)))
+      (values (reverse bindings) ids))
+
+    ;; Only markers for precompiled handlers can reach the serialized page.
+    (define (render-page page request bindings module)
+      (define (attribute field)
+        (let ((key (car field)) (value (and (pair? (cdr field)) (cadr field))))
+          (if (event-name key)
+              (let ((binding (and (handler? value)
+                                  (assoc (cons key (handler-forms value)) bindings))))
+                (unless binding (error "define-page: unexpected event attribute" key))
+                (list (string->symbol (cdr binding)) ""))
+              field)))
+      (define (visit node)
+        (cond
+          ((not (pair? node)) node)
+          ((tagged? node '@) (cons '@ (map attribute (cdr node))))
+          (else (map visit node))))
+      (define (add-script children)
+        (cond
+          ((null? children) (list (client-script module)))
+          ((tagged? (car children) 'body)
+           (cons (append (car children) (list (client-script module))) (cdr children)))
+          (else (cons (car children) (add-script (cdr children))))))
+      (let ((tree (visit ((page-render page) request))))
+        (sxml-response
+          (cond ((not module) tree)
+                ((tagged? tree 'html) (cons 'html (add-script (cdr tree))))
+                (else (list tree (client-script module)))))))
+
+    ;; Match either a direct reference or the receiver in Ocotillo dot syntax.
+    (define (mentions? forms name)
+      (cond
+        ((symbol? forms)
+         (let ((s (symbol->string forms)) (n (string-length name)))
+           (or (string=? s name)
+               (and (> (string-length s) n)
+                    (char=? (string-ref s n) #\.)
+                    (string=? (substring s 0 n) name)))))
+        ((pair? forms)
+         (or (mentions? (car forms) name) (mentions? (cdr forms) name)))
+        (else #f)))
+
+    (define (page-module page services bindings ids)
+      (define handlers (map (lambda (binding) (cdar binding)) bindings))
+      (define (referenced names)
+        (cond ((null? names) '())
+              ((mentions? handlers (car names))
+               (cons (car names) (referenced (cdr names))))
+              (else (referenced (cdr names)))))
+      (define proxies (referenced (map service-name services)))
+      (define elements (referenced ids))
+      (define (listener binding)
+        (define handler (car binding))
+        `(.forEach (.querySelectorAll document ,(string-append "[" (cdr binding) "]"))
+           (lambda (rr:node . rr:ignored)
+             (.addEventListener rr:node ,(event-name (car handler))
+               (lambda (event) ,@(cdr handler))))))
+      (let check ((names (append proxies elements '("event" "document"))))
+        (unless (null? names)
+          (when (member (car names) (cdr names))
+            (error "define-page: ambiguous browser binding" (car names)))
+          (check (cdr names))))
+      (compile-client-module
+        (string-append "/_rr/" (page-name page) ".mjs")
+        `((import (scheme base) (ocotillo javascript) (ocotillo futures)
+                  ,@(if (null? proxies) '() '((prefix (roadrunner rpc) rpc:))))
+          (define document (js-global "document"))
+          ,@(map (lambda (name)
+                   `(define ,(string->symbol name) (rpc:remote-service ,name))) proxies)
+          ,@(map (lambda (id)
+                   `(define ,(string->symbol id) (.getElementById document ,id))) elements)
+          ,@(map listener bindings))))
+
+    (define (page-routes page services)
+      (let-values (((bindings ids) (page-bindings (page-template page))))
+        (let ((module (and (pair? bindings) (page-module page services bindings ids))))
+          (append
+            (if module (list (client-route module)) '())
+            (list (get (page-path page)
+                       (lambda (request) (render-page page request bindings module))))))))
+
+    (define (build-app items)
+      (define services
+        (let loop ((rest items))
+          (cond ((null? rest) '())
+                ((service? (car rest)) (cons (car rest) (loop (cdr rest))))
+                (else (loop (cdr rest))))))
+      (define (routes item)
+        (cond ((service? item) (list (service-route item)))
+              ((page? item) (page-routes item services))
+              (else (list item))))
+      (make-app (apply append (map routes items))))
 
     (define-record-type <client>
       (make-client path response)

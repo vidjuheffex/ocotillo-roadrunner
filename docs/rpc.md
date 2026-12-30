@@ -5,22 +5,99 @@ Run `uv run ocotillo examples/greeting.scm`, open
 The click handler awaits a Scheme procedure. Roadrunner sends the arguments
 to the server and returns the result to the browser.
 
-## Declare and expose a service
-
-In a server program importing `(scheme base)` and `(roadrunner)`, define a
-fixed-arity service. Its body can use ordinary server bindings.
+## Declare an application
 
 ```scheme
-(define-service (greet name)
-  (unless (string? name) (error "Expected a name"))
-  (string-append "Hello, " name "!"))
+(import (scheme base) (roadrunner))
+
+(define-app app
+  (define-service (greet name)
+    (unless (string? name) (error "Expected a name"))
+    (string-append "Hello, " name "!"))
+
+  (define-page (index)
+    `(html
+       (head (title "Greeting"))
+       (body
+         (label "Name " (input (@ (id "name"))))
+         (button
+           (@ (onclick
+                ,(client
+                   (set! reply.textContent
+                     (guard (e (else "Could not greet you."))
+                       (await (greet name.value)))))))
+           "Greet")
+         (output (@ (id "reply")) " ")))))
+
+(serve app)
 ```
 
-Add `(service-route greet)` to the application's routes to enable
-`POST /_rpc/greet`. Only registered routes accept calls. Names begin with
-an ASCII letter or underscore and continue with those characters, digits
-or hyphens. Each route invokes one procedure directly. There is no global
-registry or evaluation of names from the request.
+`define-app` creates a new application with its own lexical scope and routes.
+Here `define-service` registers `POST /_rpc/greet` and `define-page` registers
+`GET /`. Ordinary `define` bindings remain private. Two applications can use
+the same service name and URL independently. Include ordinary route expressions
+such as `(get "/health" handler)` in the same body. Routes retain declaration
+order, so put catch-all routes last. Starting the server remains explicit.
+
+**Declaring a service inside an application makes it public.** Service names
+begin with an ASCII letter or underscore and continue with those characters,
+digits or hyphens. The server dispatches only registered procedures.
+
+## Page paths and links
+
+`index` maps to `/`. Other names keep their spelling, so `home` maps to
+`/home` and `user-profile` maps to `/user-profile`. Supply a path before
+the template to override either convention. Include a request binding
+only when the page needs it.
+
+```scheme
+(define-app site
+  (define-page (index)
+    `(html (body
+       (a (@ (href ,(url-for about))) "About")
+       (a (@ (href ,(url-for profile "Ada Lovelace"))) "Profile"))))
+
+  (define-page (about) "/company"
+    `(html (body (a (@ (href ,(url-for index))) "Home"))))
+
+  (define-page (profile request) "/users/{id}"
+    `(html (body (h1 ,(request-path-param request "id"))))))
+```
+
+`url-for` uses the page binding, so the first link points to `/company`.
+The second points to `/users/Ada%20Lovelace`. Pass one unencoded string per
+parameter in path order. A regular parameter requires one nonempty segment.
+A `{rest:path}` parameter can include slashes. Roadrunner rejects dot
+segments, ambiguous parameter splits and paths starting with two slashes.
+The result is a root-relative path suitable for an SXML attribute.
+
+## Stage an event handler
+
+Use `(onclick ,(client ...))` inside the attribute list of a quasiquoted
+page. The comma creates a handler marker on the server. Only the browser
+executes the expressions inside `client`. Other unquoted expressions, such
+as `,(request-query-param request "name")` in a text node, run per request.
+
+- The handler receives `event` and can use `document`. A literal ID such as
+  `(id "name")` makes the element available as `name`, including `name.value`.
+  Choose unique Scheme identifiers distinct from services, imported
+  procedures and the reserved `document` and `event` names.
+- A referenced service such as `greet` has a browser procedure in scope.
+  Await its result with `await`. Private server bindings stay on the server.
+- Roadrunner discovers literal event attributes and IDs at application
+  startup. Keep them directly in the template. Dynamically constructed
+  event attributes and inline JavaScript strings are unsupported.
+- Each interactive page gets one external module, here `/_rr/index.mjs`.
+  Use simple URL-safe page names. The module binds listeners to generated
+  `data-rr-*` attributes. Reserve that prefix for Roadrunner. Pages without
+  handlers generate no browser module.
+
+## Explicit registration
+
+Outside `define-app`, a top-level `define-service` creates a service value.
+Add `(service-route greet)` to a `make-app` route list to expose it. This
+lets you choose exactly which applications serve it. The following lower-level
+example assumes a top-level `greet` service.
 
 ## Call it from a browser module
 

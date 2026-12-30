@@ -37,12 +37,12 @@ def check_greeting(page, origin):
     name = "<script>window.injected=true</script> 🌵"
     page.locator("#name").fill(name)
     with page.expect_response(origin + "/_rpc/greet") as reply:
-        page.locator("#send").click()
+        page.get_by_role("button", name="Greet").click()
     assert reply.value.status == 200
     expect(page.locator("#reply")).to_have_text("Hello, " + name + "!")
     assert page.evaluate("window.injected === undefined")
     page.route("**/_rpc/greet", lambda route: route.fulfill(status=500))
-    page.locator("#send").click()
+    page.get_by_role("button", name="Greet").click()
     expect(page.locator("#reply")).to_have_text("Could not greet you.")
 
 

@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 from re import fullmatch
+from urllib.parse import quote
 
 import uvicorn
 from starlette.applications import Starlette
@@ -10,7 +11,7 @@ from starlette.convertors import PathConvertor, StringConvertor
 from starlette.exceptions import HTTPException
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import Response
-from starlette.routing import Mount, Route, compile_path
+from starlette.routing import Mount, Route, compile_path, replace_params
 from starlette.staticfiles import StaticFiles
 
 
@@ -58,6 +59,26 @@ def make_route(method, path, procedure):
            for c in converters.values()):
         raise ValueError("route: only string and path parameters are supported")
     return Handler(method, path, procedure)
+
+
+def page_url(path, values):
+    """Build a local URL using the same parameter rules as the HTTP route."""
+    pattern, template, converters = compile_path(str(path))
+    if len(values) != len(converters):
+        raise ValueError(f"url-for: expected {len(converters)} path parameters")
+    params = dict(zip(converters, map(str, values), strict=True))
+    for name, value in params.items():
+        if isinstance(converters[name], StringConvertor) and (not value or "/" in value):
+            raise ValueError(f"url-for: expected a single segment for {name}")
+    result, _ = replace_params(template, converters, params.copy())
+    if not result.startswith("/") or result.startswith("//") or any(
+        part in (".", "..") for part in result.split("/")
+    ):
+        raise ValueError("url-for: expected a local path without dot segments")
+    match = pattern.fullmatch(result)
+    if not match or match.groupdict() != params:
+        raise ValueError("url-for: ambiguous path parameters")
+    return quote(result, safe="/")
 
 
 def static_route(prefix, directory):
