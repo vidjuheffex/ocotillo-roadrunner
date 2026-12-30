@@ -15,6 +15,66 @@ def application(body):
 
 
 class DeclarationTests(unittest.TestCase):
+    def test_page_links(self):
+        client = application("""
+          (define-page (index)
+            `(html (body
+               (a (@ (href ,(url-for home))) "Home")
+               (a (@ (href ,(url-for user-profile))) "Profile")
+               (a (@ (href ,(url-for about))) "About"))))
+          (define-page (home) `(a (@ (href ,(url-for index))) "Index"))
+          (define-page (user-profile request) `(p ,(request-path request)))
+          (define-page (about) "/company" '(p "About"))
+        """)
+        page = client.get("/").text
+        for path in ["/home", "/user-profile", "/company"]:
+            self.assertIn(f'href="{path}"', page)
+            self.assertEqual(client.head(path).status_code, 200)
+        self.assertIn('href="/"', client.get("/home").text)
+        self.assertEqual(client.get("/user-profile").text, "<p>/user-profile</p>")
+        self.assertEqual(client.get("/about").status_code, 404)
+        self.assertEqual(client.get("/index").status_code, 404)
+
+    def test_parameterized_links(self):
+        client = application("""
+          (define-page (index) "/start"
+            `(a (@ (href ,(url-for file "Zoë ?" "a/b#%"))) "File"))
+          (define-page (file r) "/users/{id}/{rest:path}"
+            `(p ,(request-path-param r "id") " " ,(request-path-param r "rest")))
+        """)
+        url = "/users/Zo%C3%AB%20%3F/a/b%23%25"
+        self.assertIn(f'href="{url}"', client.get("/start").text)
+        self.assertEqual(client.get(url).text, "<p>Zoë ? a/b#%</p>")
+        self.assertEqual(client.get("/").status_code, 404)
+
+    def test_invalid_links(self):
+        for path, args in [
+            ("/users/{id}", ""),
+            ("/about", '"extra"'),
+            ("/users/{id}", '"a/b"'),
+            ("/users/{id}", '""'),
+            ("/files/{rest:path}", '"../private"'),
+            ("/{rest:path}", '"/other.example"'),
+        ]:
+            with (
+                self.subTest(path=path, args=args),
+                self.assertRaisesRegex(ValueError, "url-for"),
+            ):
+                ocotillo.eval(
+                    IMPORTS
+                    + f"""
+                  (define-page (target) "{path}" '(p "Target"))
+                  (url-for target {args})
+                """
+                )
+        with self.assertRaisesRegex(SchemeError, "expected a page"):
+            ocotillo.eval(IMPORTS + '(url-for "about")')
+        with self.assertRaisesRegex(ValueError, "duplicate route"):
+            application("""
+              (define-page (index) '(p "Index"))
+              (define-page (other) "/" '(p "Other"))
+            """)
+
     def test_independent_apps(self):
         applications = ocotillo.eval(
             IMPORTS
@@ -50,12 +110,12 @@ class DeclarationTests(unittest.TestCase):
             self.assertNotIn("onclick", page)
             self.assertNotIn("greet name", page)
             self.assertIn('data-rr-1=""', page)
-            self.assertIn('src="/_rr/home.mjs"></script></body>', page)
+            self.assertIn('src="/_rr/index.mjs"></script></body>', page)
             self.assertEqual(client.get("/").text, page)
-            module = client.get("/_rr/home.mjs")
+            module = client.get("/_rr/index.mjs")
             self.assertEqual(module.status_code, 200)
             self.assertIn("text/javascript", module.headers["content-type"])
-            self.assertEqual(client.get("/_rr/home.mjs").content, module.content)
+            self.assertEqual(client.get("/_rr/index.mjs").content, module.content)
             compiler.assert_called_once()
 
     @unittest.skipUnless(shutil.which("node"), "requires Node")

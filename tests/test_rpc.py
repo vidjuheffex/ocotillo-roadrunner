@@ -116,7 +116,7 @@ class ServiceTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "requires Node")
     def test_browser_procedure(self):
         client = TestClient(greeting_app())
-        module = client.get("/_rr/home.mjs").text
+        module = client.get("/_rr/index.mjs").text
         self.assertNotIn("Expected a name", module)
         result = node(
             """

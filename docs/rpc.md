@@ -15,7 +15,7 @@ to the server and returns the result to the browser.
     (unless (string? name) (error "Expected a name"))
     (string-append "Hello, " name "!"))
 
-  (define-page (home request) "/"
+  (define-page (index)
     `(html
        (head (title "Greeting"))
        (body
@@ -43,6 +43,34 @@ order, so put catch-all routes last. Starting the server remains explicit.
 begin with an ASCII letter or underscore and continue with those characters,
 digits or hyphens. The server dispatches only registered procedures.
 
+## Page paths and links
+
+`index` maps to `/`. Other names keep their spelling, so `home` maps to
+`/home` and `user-profile` maps to `/user-profile`. Supply a path before
+the template to override either convention. Include a request binding
+only when the page needs it.
+
+```scheme
+(define-app site
+  (define-page (index)
+    `(html (body
+       (a (@ (href ,(url-for about))) "About")
+       (a (@ (href ,(url-for profile "Ada Lovelace"))) "Profile"))))
+
+  (define-page (about) "/company"
+    `(html (body (a (@ (href ,(url-for index))) "Home"))))
+
+  (define-page (profile request) "/users/{id}"
+    `(html (body (h1 ,(request-path-param request "id"))))))
+```
+
+`url-for` uses the page binding, so the first link points to `/company`.
+The second points to `/users/Ada%20Lovelace`. Pass one unencoded string per
+parameter in path order. A regular parameter requires one nonempty segment.
+A `{rest:path}` parameter can include slashes. Roadrunner rejects dot
+segments, ambiguous parameter splits and paths starting with two slashes.
+The result is a root-relative path suitable for an SXML attribute.
+
 ## Stage an event handler
 
 Use `(onclick ,(client ...))` inside the attribute list of a quasiquoted
@@ -59,7 +87,7 @@ as `,(request-query-param request "name")` in a text node, run per request.
 - Roadrunner discovers literal event attributes and IDs at application
   startup. Keep them directly in the template. Dynamically constructed
   event attributes and inline JavaScript strings are unsupported.
-- Each interactive page gets one external module, here `/_rr/home.mjs`.
+- Each interactive page gets one external module, here `/_rr/index.mjs`.
   Use simple URL-safe page names. The module binds listeners to generated
   `data-rr-*` attributes. Reserve that prefix for Roadrunner. Pages without
   handlers generate no browser module.

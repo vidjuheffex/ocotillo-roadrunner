@@ -5,7 +5,7 @@
     (unless (string? name) (error "Expected a name"))
     (string-append "Hello, " name "!"))
 
-  (define-page (home request) "/"
+  (define-page (index)
     `(html
        (head (title "Greeting"))
        (body

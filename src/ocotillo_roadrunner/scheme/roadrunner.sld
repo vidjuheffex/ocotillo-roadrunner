@@ -1,6 +1,6 @@
 ;;> HTTP applications, SXML rendering and browser Scheme for Ocotillo.
 (define-library (roadrunner)
-  (export define-app define-page client
+  (export define-app define-page url-for client
           client-module compile-client-module client-route client-script
           define-service service-route service-module
           make-app route get post put patch delete static-route serve
@@ -16,7 +16,7 @@
           (only (ocotillo python) list->python-list python-list->list make-tuple)
           (only (sxml serializer) srl:sxml->html-noindent)
           (prefix (only ocotillo_roadrunner.transport
-                        make-app make-route static-route serve
+                        make-app make-route static-route serve page-url
                         request-method request-path request-path-param
                         request-query-values request-header-values
                         request-body request-body-text make-response)
@@ -75,13 +75,32 @@
       (template page-template)
       (render page-render))
 
-    ;;> Declare a GET page with a quasiquoted SXML template inside \code{define-app}.
+    (define (default-page-path name)
+      (if (eq? name 'index) "/"
+          (string-append "/" (symbol->string name))))
+
+    ;;> Declare a GET page inside \code{define-app}. The name \code{index}
+    ;;> maps to \code{/}, other names to \code{/name}. Optionally supply
+    ;;> a request binding after the name and a path before the SXML template.
     (define-syntax define-page
       (syntax-rules ()
+        ((_ (name) template)
+         (define-page (name ignored-request) template))
+        ((_ (name) path template)
+         (define-page (name ignored-request) path template))
+        ((_ (name request) template)
+         (define-page (name request) (default-page-path 'name) template))
         ((_ (name request) path template)
          (define name
-           (make-page (symbol->string 'name) path 'template
-                      (lambda (request) template))))))
+           (make-page (symbol->string 'name) (string-copy (require-string "define-page" path))
+                      'template (lambda (request) template))))))
+
+    ;;> Return the root-relative URL for a page binding. Pass one string per
+    ;;> path parameter in declaration order. Values are URL-encoded.
+    (define (url-for page . values)
+      (unless (page? page) (error "url-for: expected a page"))
+      (host:page-url (page-path page)
+        (list->python-list (map (lambda (s) (require-string "url-for" s)) values))))
 
     ;;> Define an isolated application. Services and pages in the body are
     ;;> registered automatically. Ordinary definitions remain private.
@@ -99,8 +118,8 @@
         ((_ (defs ...) (items ...) (define-service (name arg ...) body ...) rest ...)
          (collect-app (defs ... (define-service (name arg ...) body ...))
                       (items ... name) rest ...))
-        ((_ (defs ...) (items ...) (define-page (name request) path template) rest ...)
-         (collect-app (defs ... (define-page (name request) path template))
+        ((_ (defs ...) (items ...) (define-page (name arg ...) body ...) rest ...)
+         (collect-app (defs ... (define-page (name arg ...) body ...))
                       (items ... name) rest ...))
         ((_ (defs ...) items (define head body ...) rest ...)
          (collect-app (defs ... (define head body ...)) items rest ...))

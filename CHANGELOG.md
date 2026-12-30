@@ -10,6 +10,8 @@
   Browser procedures from `service-module` or `(roadrunner rpc)` return futures.
 - Register services and pages inside `define-app`. Stage SXML event handlers
   with `client` and bind literal element IDs and service references automatically.
+- Infer page paths from names, make request bindings optional and generate
+  links from page bindings with `url-for`.
 - Require ocotillo-scheme 0.16.3 or newer.
 - Add `(roadrunner)` for Scheme-native HTTP routing, request accessors,
   response constructors and static files.
