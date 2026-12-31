@@ -85,11 +85,7 @@ def instrument(source, path):
             and node.items[1].items
         ):
             owner += "/" + str(node.items[1].items[0].symbol)
-        if (
-            not depth
-            and head in ("define-reactive", "define-transient")
-            and len(node.items) == 3
-        ):
+        if not depth and head == "define-reactive" and len(node.items) == 3:
             digest = hashlib.sha256(str(node.datum).encode()).hexdigest()
             site = json.dumps(owner + "/" + digest, ensure_ascii=False)
             edits.extend([(node.start, f"(rrdev:retained {site} "), (node.end, ")")])
@@ -97,9 +93,7 @@ def instrument(source, path):
             retain(child, owner, depth)
 
     mounted = "(rr:hydrate-sxml!" in source
-    retain_state = mounted and (
-        "(define-reactive " in source or "(define-transient " in source
-    )
+    retain_state = mounted and "(define-reactive " in source
     for form in LocatedSourceReader(source):
         visit = _head(form) == "define" and _head(form.items[1]) == "rr:visit"
         if mounted and _head(form) == "import":
@@ -191,7 +185,6 @@ def instrument(source, path):
             "define-resource",
             "define-computed",
             "define-mutation",
-            "define-transient",
             "define-record-type",
         ):
             protect(form, form)

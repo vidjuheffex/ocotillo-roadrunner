@@ -59,9 +59,9 @@
     ;; Undo and Redo apply to the board, leaving local controls alone.
     (define-reactive tasks initial)
     ;; Typing and changing filters should leave the last task edit available to Undo.
-    (define-transient draft "")
-    (define-transient open-only? #f)
-    (define-transient oldest? #f)
+    (define-reactive draft "")
+    (define-reactive open-only? #f)
+    (define-reactive oldest? #f)
     (define next-id 0)
     ;; One write at a time. Further edits replace the queued snapshot.
     (define-mutation save save-board (snapshot initial))
@@ -82,7 +82,7 @@
     (define (add! event)
       (when (can-add?)
         (set! next-id (+ next-id 1))
-        (set! tasks (cons (vector next-id draft #f) tasks))
+        (undoable (set! tasks (cons (vector next-id draft #f) tasks)))
         (set! draft "")))
     ;; Build a new list so Undo and the pending save keep their original snapshots.
     (define (change! id remove?)
@@ -93,7 +93,7 @@
                     (remove? (cdr rows))
                     (else (cons (vector id (vector-ref row 1) (not (vector-ref row 2)))
                                 (cdr rows)))))))
-      (set! tasks (edit tasks)))
+      (undoable (set! tasks (edit tasks))))
     ;; The row procedure closes over its board. Stable keys retain controls.
     (define (task-row row)
       (let ((id (vector-ref row 0)) (done? (vector-ref row 2)))

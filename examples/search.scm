@@ -19,11 +19,13 @@
     ;; This browser library provides define-resource and the request controls below.
     (import (reactive resource))
     (define-reactive query "")
+    (define (edit! event)
+      (undoable (set! query event.target.value)))
     ;; The server renders "Searching…". The browser makes the first request.
     ;; Each edit or undo starts a search and cancels the previous request.
     (define-resource results (search query))
     `(div
-       (label "City prefix " (input (@ (value ,(bind query)))))
+       (label "City prefix " (input (@ (value ,query) (oninput ,edit!))))
        ;; Retry repeats the current query even when the input has stayed the same.
        (button (@ (onclick ,(lambda (event) (refresh! results)))) "Retry")
        (button (@ (disabled ,(not (loading? results)))

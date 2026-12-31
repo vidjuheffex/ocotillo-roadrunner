@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- The reactive extra now requires Ocotillo Reactive 0.9.0. Replace
+  `define-transient` with `define-reactive`. Wrap edits in `undoable`
+  to record history. Use `batch` to defer watchers.
+
+### Changed
+
+- The greeting, search and task board examples now record undo steps
+  explicitly. Editing a task draft or changing filters preserves redo.
+- The manual opens with a complete client, page and service example.
+  Guides are organized by task, with highlighted code and a grouped
+  public API reference.
+
 ## 0.2.0 - 2026-12-30
 
 ### Added

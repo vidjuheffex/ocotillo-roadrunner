@@ -14,12 +14,13 @@ demo:
 
 reference:
 	uv run --locked ocotillo docs --source src/ocotillo_roadrunner/scheme --output docs/api-reference.md
+	uv run --locked --extra reactive roadrunner export examples/quickstart.scm -o build/preview
 
 docs: reference
-	uvx --from mkdocs==1.6.1 mkdocs build --strict
+	uvx --from mkdocs==1.6.1 --with pygments==2.19.2 mkdocs build --strict
 
 docs-serve: reference
-	uvx --from mkdocs==1.6.1 mkdocs serve --strict
+	uvx --from mkdocs==1.6.1 --with pygments==2.19.2 mkdocs serve --strict
 
 dist:
 	uv build

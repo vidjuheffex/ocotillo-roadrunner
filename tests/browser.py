@@ -171,7 +171,7 @@ def check_reload_bindings():
                 expect(buttons).to_have_text(["11", "10", "Show"])
                 added = source.replace(
                     "(define-computed total (+ count 10))",
-                    "(define-transient bonus 20) (define-computed total (+ count bonus))",
+                    "(define-reactive bonus 20) (define-computed total (+ count bonus))",
                 ).replace("(set! count (+ count 1))", "(set! bonus (+ bonus 2))")
                 entry.write_text(added)
                 expect(buttons).to_have_text(["21", "20", "Show"], timeout=15000)
@@ -932,7 +932,11 @@ def check_tasks(page, other):
     expect(titles).to_have_text(["<b>Second</b>"])
     page.get_by_role("button", name="Undo").click()
     expect(titles).to_have_text(["First", "<b>Second</b>"])
+    draft = page.get_by_label("New task")
+    draft.fill("Unsubmitted")
+    expect(page.get_by_role("button", name="Redo")).to_be_enabled()
     page.get_by_role("button", name="Redo").click()
+    expect(draft).to_have_value("Unsubmitted")
     expect(titles).to_have_text(["<b>Second</b>"])
     expect(status).to_have_text("Saved")
     add(other, "Stale")

@@ -5,7 +5,7 @@
   (define-page (index)
     (client
       (import (reactive) (reactive dom) (reactive resource))
-      (define-transient mounted? #f)
+      (define-reactive mounted? #f)
       (define (reader)
         (define-resource job (pending-read))
         `(p ,(reactive (if (loading? job) "Waiting" (resource-value job)))))

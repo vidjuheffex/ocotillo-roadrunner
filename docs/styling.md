@@ -17,6 +17,7 @@ needs no Reactive dependency, JavaScript or separate CSS build command.
     (background "#edf0ff")
     ("&:hover" (background "#dedcff")))
 
+  ;; Roadrunner substitutes the generated class name for chip.
   (define (badge text)
     `(span (@ (class ,chip)) ,text))
 
@@ -111,5 +112,5 @@ sheet, `,(style-link theme)` places its link, and `(style-class chip)`
 returns a class string. These remain available for layouts that select
 different sheets per page.
 
-[Flight](rpc.md#issue-tracker) combines global rules, scoped status chips
+[Flight](layouts.md#issue-tracker) combines global rules, scoped status chips
 and a reactive progress bar in one sheet.

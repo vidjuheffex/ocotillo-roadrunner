@@ -42,20 +42,20 @@
         (json-write (rpc-encode value) out)
         (get-output-string out)))
 
-    ;;> Return a public validation message for one service argument.
     (define-record-type <invalid>
       (make-invalid field message)
       invalid?
       (field invalid-field)
       (message invalid-message))
+    ;;> Use a field symbol and a message string to report a form error.
     (define (invalid field message)
       (make-invalid (symbol->string field) (require-string "invalid" message)))
 
-    ;;> After a successful form submission, navigate to a local URL.
     (define-record-type <redirect>
       (make-redirect location)
       redirect?
       (location redirect-location))
+    ;;> After a successful submission, navigate to a root-relative local URL.
     (define (redirect location)
       (make-redirect (host:local-redirect (require-string "redirect" location))))
 
@@ -284,7 +284,7 @@
                      (and (name (car first))
                           (not (memq (name (car first))
                                      '(browser-only on-mount on-dispose import define define-syntax define-reactive
-                                       define-computed set! begin if when unless
+                                       define-computed undoable set! begin if when unless
                                        let let* letrec lambda quote quasiquote
                                        cond case and or)))
                           (let loop ((xs first))

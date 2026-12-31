@@ -7,117 +7,53 @@
 
 # Ocotillo Roadrunner
 
-Roadrunner is a Scheme-native HTTP application framework for
-[Ocotillo](https://github.com/vidjuheffex/ocotillo). It renders SXML on
-the server and leaves browser JavaScript optional. Starlette handles HTTP
-routing and static files; Uvicorn serves the application.
+Roadrunner is a multitier, full-stack web framework for [Ocotillo Scheme](https://github.com/vidjuheffex/ocotillo).
+You can use it to build web applications, HTTP APIs, and static sites.
 
-[Documentation](https://vidjuheffex.github.io/ocotillo-roadrunner/) ·
-[Getting started](docs/getting-started.md) · [HTTP applications](docs/http.md) ·
-[Scheme services](docs/rpc.md) · [Testing and releases](docs/development.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
+You describe pages with SXML, a way to represent HTML as Scheme lists.
+Roadrunner renders those pages on the server or at build time. If a page
+needs interactive controls, you can write their event handlers in Scheme
+too. Ocotillo compiles that code to JavaScript for the browser.
 
-## Run the demo
-
-From this checkout with uv and Python 3.12–3.14:
-
-```sh
-make demo
-```
-
-Open http://127.0.0.1:8000. For a [browser Scheme example](docs/staging.md),
-run `uv run ocotillo examples/counter.scm` instead. Try
-`uv run ocotillo examples/greeting.scm` for an [application with a page,
-a service and a browser event handler](docs/rpc.md).
-Run `uv run roadrunner dev examples/forms.scm` to try a
-[service form](docs/rpc.md#service-forms) with JavaScript on or off.
+This page uses the same counter twice. Each button keeps its own count.
 
 ```scheme
 (import (scheme base) (roadrunner))
 
-(define app
-  (make-app
-    (get "/"
-      (lambda (request)
-        (sxml-response
-          '(html (head (title "Roadrunner"))
-                 (body (h1 "Hello from Scheme"))))))
-    (get "/hello/{name}"
-      (lambda (request)
-        (sxml-response
-          `(html (body (h1 "Hello, " ,(request-path-param request "name")))))))
-    (post "/echo"
-      (lambda (request)
-        (text-response (request-body-text request))))))
+(define-app app
+  (define-client (counter)
+    (define-reactive count 0)
+    `(button
+       (@ (onclick
+            ,(lambda (e)
+               (set! count
+                 (+ count 1)))))
+       "Clicks " ,count))
+
+  (define-page (index)
+    `(html
+       (body ,(counter) ,(counter)))))
 
 (serve app)
 ```
 
-## Try reactive pages
+[Try it live](https://vidjuheffex.github.io/ocotillo-roadrunner/getting-started/) · [Start a project](docs/getting-started.md) · [API reference](https://vidjuheffex.github.io/ocotillo-roadrunner/api-reference/)
 
-See [clicks.scm](examples/clicks.scm) for the smallest example of
-`define-client` and inline `client` views with ordinary event lambdas.
-[props.scm](examples/props.scm) passes request values to both kinds of views.
-[Server rendering and hydration](docs/rpc.md#server-rendering-and-hydration)
-let the browser reuse initial HTML and keep edits made while scripts load.
-[lifecycle.scm](examples/lifecycle.scm) shows mount hooks, cleanup and
-recovery from a failed component.
+## Run from this checkout
 
-Start the task board with the Reactive extra.
+With [uv](https://docs.astral.sh/uv/) installed, run one example at a time and open http://127.0.0.1:8000/.
 
 ```sh
-uv run --extra reactive roadrunner dev examples/tasks.scm
+uv run --extra reactive roadrunner dev examples/quickstart.scm
 ```
 
-Open [the local board](http://localhost:8000). The demo shares a SQLite
-database across tabs. See [reactive pages](docs/rpc.md#reactive-mutations)
-for writes, [components](docs/rpc.md#reusable-client-components) for local
-state and [search](docs/rpc.md#reactive-service-calls) for cancellable reads.
-Use `--port 8011` to run a second example alongside it.
+| Example | What to try |
+| --- | --- |
+| [Greeting](examples/greeting.scm) | [Call a server procedure](docs/rpc.md) from a click handler. |
+| [Newsletter](examples/forms.scm) | [Submit a form](docs/forms.md) with JavaScript disabled. |
+| [Flight](examples/issues/app.scm) | Filter issues, edit one in two tabs and [inspect the layout](docs/layouts.md). |
+| [Field notes](examples/site.scm) | [Export a static site](docs/static-sites.md) with `uv run roadrunner export examples/site.scm -o public`. |
 
-Try [state-preserving reload](docs/deployment.md#state-preserving-reload)
-with `uv run --extra reactive roadrunner dev examples/components.scm`. Increment a counter,
-edit the button label and save. The counter keeps its value in that tab.
+For a server application, [build a bundle](docs/deployment.md) with the Python program and compiled browser modules.
 
-Try [reactive layouts](docs/rpc.md#reactive-layouts) with
-`uv run --extra reactive roadrunner dev examples/navigation.scm`. The header counter keeps
-its value while Home and Notes mount their own fresh components.
-
-## Try the issue tracker
-
-Run `uv run --extra reactive roadrunner dev examples/issues/app.scm` from the repository root.
-Open [Flight](http://127.0.0.1:8000/) to create, edit, filter and delete
-issues with or without JavaScript. [Read the Scheme source](examples/issues/app.scm)
-or explore [Scheme stylesheets](docs/styling.md) and [layouts, navigation and redirects](docs/rpc.md#issue-tracker).
-The local demo stores issues in `roadrunner-issues.sqlite3`.
-
-## Export a static site
-
-```sh
-uv run --locked roadrunner export examples/site.scm -o public
-uv run python -m http.server 8080 --bind 127.0.0.1 --directory public
-```
-
-Open [Field notes](http://127.0.0.1:8080/). The article pages use zero JavaScript.
-See [static sites](docs/static-sites.md) for interactive components and
-deployment at the domain root or any subpath. Try the
-[Markdown journal](examples/journal/site.scm) with
-`uv run --extra content roadrunner dev examples/journal/site.scm`.
-
-## Build and run
-
-```sh
-uv run roadrunner dev examples/greeting.scm
-# Stop the development server before launching the packaged app.
-uv run roadrunner build examples/greeting.scm -o build/greeting
-uv run roadrunner serve build/greeting
-```
-
-Building runs application initialization. See [Build and deploy](docs/deployment.md)
-for the artifact layout, static mounts and runtime requirements.
-
-After the first PyPI release, install with `uv add ocotillo-roadrunner`.
-The package advertises `(roadrunner)` through Ocotillo's installed library
-discovery mechanism; consumers need no custom library paths.
-
-Run `make check` for the integration tests, strict documentation build and
-installed-wheel tests. See [Testing and releases](docs/development.md).
+[Testing and releases](docs/development.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

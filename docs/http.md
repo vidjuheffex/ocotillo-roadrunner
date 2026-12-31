@@ -1,15 +1,28 @@
-# HTTP applications
+# HTTP routes
+
+Use `define-page` for [HTML pages](pages.md). Use a route handler when you need control over the method, status, headers or response body.
 
 ## Applications and routes
 
-Pass routes directly to `make-app` in matching order.
+Save this as `app.scm` and run `uv run roadrunner dev app.scm`. Visit
+[/hello/Ada](http://127.0.0.1:8000/hello/Ada) to see the path parameter.
 
 ```scheme
+(import (scheme base) (roadrunner))
+
+;; The parameter name comes from the route pattern below.
+(define (hello request)
+  (text-response
+    (string-append "Hello, " (request-path-param request "name"))))
+
 (define app
   (make-app
-    (get "/" handler)
-    (get "/hello/{name}" hello-handler)
-    (post "/echo" echo-handler)))
+    (get "/" (lambda (request) (text-response "Home")))
+    (get "/hello/{name}" hello)
+    (post "/echo" (lambda (request)
+                    (text-response (request-body-text request))))))
+
+(serve app)
 ```
 
 An empty `(make-app)` has no routes. For a computed list or a custom

@@ -10,10 +10,12 @@ PROGRAM = """
 (define-computed doubled (* 2 x))
 (define seen '())
 (define stop! (watch doubled (lambda (value) (set! seen (cons value seen)))))
-(set! x 3)
+(undoable (set! x 3))
 (undo)
+(unless can-redo? (error "Missing redo step"))
 (stop!)
-(set! x 5)
+(batch (set! x 5))
+(unless (and can-redo? (not can-undo?)) (error "Batch changed history"))
 (unless (equal? seen '(2 6 2)) (error "Unexpected watch history" seen))
 """
 

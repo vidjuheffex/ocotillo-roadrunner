@@ -2,7 +2,7 @@
 ;; procedures and macros as ordinary Scheme. No event loop or persistent
 ;; graph is needed: variables are lexical and computed reads are lazy.
 (define-library (roadrunner snapshot)
-  (export css-vars define-reactive define-transient define-computed watch batch
+  (export css-vars define-reactive undoable define-computed watch batch
           can-undo? can-redo? bind reactive keyed component action boundary on-mount on-dispose
           define-resource define-mutation loading? failed? pending?
           resource-status mutation-status)
@@ -10,8 +10,9 @@
   (begin
     (define-syntax define-reactive
       (syntax-rules () ((_ name initial) (define name initial))))
-    (define-syntax define-transient
-      (syntax-rules () ((_ name initial) (define name initial))))
+    ;; A server render has no undo stack.
+    (define-syntax undoable
+      (syntax-rules () ((_ form ...) (begin form ...))))
     (define-syntax define-computed
       (syntax-rules ()
         ((_ name expression) (define-syntax name (identifier-syntax expression)))))

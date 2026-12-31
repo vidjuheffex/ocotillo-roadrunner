@@ -13,25 +13,44 @@ plugins:
       min_search_length: 1
 markdown_extensions:
   - fenced_code
+  - codehilite:
+      guess_lang: false
   - attr_list
   - tables
 validation:
   links:
     anchors: warn
+hooks:
+  - web/manual.py
 nav:
-  - Home: index.md
-  - Search: search.md
-  - Using Roadrunner:
-      - Getting started: getting-started.md
-      - HTTP applications: http.md
-      - Server and browser Scheme: staging.md
-      - Pages and services: rpc.md
-      - Styling: styling.md
+  - Start:
+      - Overview: index.md
+      - Run the counters: getting-started.md
+      - Development server: dev.md
+  - Build a page:
+      - Pages and URLs: pages.md
+      - Styles: styling.md
+      - Layouts and navigation: layouts.md
+      - HTTP routes: http.md
+  - In the browser:
+      - Click handlers: events.md
+      - Reactive state: reactive.md
+      - Client components: components.md
+      - Hydration: hydration.md
+      - Browser modules: staging.md
+  - Server data:
+      - Call a service: rpc.md
+      - Forms and validation: forms.md
+      - Search and save: resources.md
+  - Publish:
       - Static sites: static-sites.md
+      - Markdown and posts: content.md
       - GitHub Pages: github-pages.md
-      - Build and deploy: deployment.md
+      - Build and serve: deployment.md
   - Reference:
       - API reference: api-reference.md
-  - Development:
+      - Scheme libraries: libraries.md
+  - Project:
       - Testing and releases: development.md
       - Credits: credits.md
+  - Search: search.md

@@ -66,6 +66,12 @@
 .manual-content :not(pre) > code { background: #e7e9e0; padding: .12em .28em; border-radius: .2em; }
 .manual-content h1 > code, .manual-content h2 > code { background: transparent; padding: 0; }
 .manual-content pre code { color: inherit; }
+/* Pygments tokens in fenced examples. */
+.codehilite :is(.c, .c1, .cm, .cs, .ch) { color: #bed6ad; font-style: italic; }
+.codehilite :is(.k, .kd, .kn, .nb) { color: #ffb78e; }
+.codehilite .nf { color: #80dfcd; }
+.codehilite :is(.s, .s1, .s2, .ss, .m, .mi, .mf) { color: #f6d68c; }
+.codehilite :is(.p, .o) { color: #b3c8c0; }
 .manual-content table { display: block; overflow-x: auto; border-collapse: collapse; max-width: 100%; }
 .manual-content th, .manual-content td { border-bottom: 1px solid #c8cec4; text-align: left; padding: .55rem .65rem; }
 /* The manual can have one or two sidebars. Use the article's actual width. */

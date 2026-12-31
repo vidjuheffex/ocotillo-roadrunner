@@ -14,10 +14,10 @@
     ;; Each reply pairs a stable numeric ID with the text returned by welcome.
     (define-reactive replies '())
     ;; Allocate IDs outside undo history. Repeated greetings are distinct rows.
-    (define-transient next-id 0)
+    (define-reactive next-id 0)
     (define (remember! text)
       (set! next-id (+ next-id 1))
-      (set! replies (cons (list next-id text) replies)))
+      (undoable (set! replies (cons (list next-id text) replies))))
     ;; A note lives in the input. Its row keeps the same key when moved.
     (define (reply-row reply)
       `(li (@ (key ,(car reply)))
@@ -28,14 +28,19 @@
     (define (send! event)
       (let ((reply (guard (e (else "Request failed")) (await (welcome name)))))
         (remember! reply)))
-    ;; Group both assignments so a single Undo restores the form.
+    ;; Record each input event explicitly. Ordinary bindings skip history.
+    (define (rename! event)
+      (undoable (set! name event.target.value)))
+    (define (toggle! event)
+      (undoable (set! excited? event.target.checked)))
+    ;; Undo restores both fields. Batch defers rendering until both are set.
     (define (reset! event)
-      (batch (set! name "Visitor") (set! excited? #f)))
+      (undoable (batch (set! name "Visitor") (set! excited? #f))))
     ;; The final expression describes the current view. Edits rerun it with the same state.
     `(div
-       ;; bind also updates the inputs when Reset or Undo changes their variables.
-       (label "Name " (input (@ (id "person") (value ,(bind name)))))
-       (label (input (@ (id "excited") (type "checkbox") (checked ,(bind excited?))))
+       ;; The value and checked attributes reflect Reset and Undo.
+       (label "Name " (input (@ (id "person") (value ,name) (oninput ,rename!))))
+       (label (input (@ (id "excited") (type "checkbox") (checked ,excited?) (onchange ,toggle!)))
               " Exclaim")
        (button (@ (id "reset")
                   (disabled ,(and (string=? name "Visitor") (not excited?)))
@@ -44,7 +49,7 @@
        (p (output (@ (id "greeting")) "Hello, " ,name ,(if excited? "!" ".")))
        ;; Pass the procedure itself so the browser calls it only on click.
        (button (@ (onclick ,send!)) "Send")
-       (button (@ (onclick ,(lambda (event) (set! replies (reverse replies))))) "Reverse")
+       (button (@ (onclick ,(lambda (event) (undoable (set! replies (reverse replies)))))) "Reverse")
        ;; Keyed rows retain their notes on moves. Removing a row discards its note.
        ,(if (pair? replies)
             `(section (h2 "Server replies") (ul ,@(map reply-row replies)))

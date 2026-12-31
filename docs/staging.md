@@ -1,4 +1,7 @@
-# Server and browser Scheme
+# Browser modules
+
+For a button inside a page, start with [a click handler](events.md).
+Use `client-module` when the browser program needs its own URL and imports.
 
 Run `uv run ocotillo examples/counter.scm` and open
 [the counter](http://127.0.0.1:8000/?label=Total). Each click updates the
@@ -15,7 +18,8 @@ in SXML.
   (client-module "/welcome.mjs"
     (import (scheme base) (ocotillo javascript))
     (define doc (js-global "document"))
-    (define script (.querySelector doc "script[src='/welcome.mjs']"))
+    ;; The build fingerprints the script URL. Select it by its data instead.
+    (define script (.querySelector doc "script[data-initial]"))
     (define target (.getElementById doc "message"))
     (set! target.textContent (.getAttribute script "data-initial"))))
 

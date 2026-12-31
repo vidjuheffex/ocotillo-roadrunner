@@ -1,25 +1,20 @@
-# Ocotillo Roadrunner
+Roadrunner is a multitier, full-stack web framework for [Ocotillo Scheme](https://github.com/vidjuheffex/ocotillo).
+You write server procedures, HTML templates, and browser interactions in the
+same Scheme program. Roadrunner renders HTML on the server and uses Ocotillo
+to compile the browser code to JavaScript.
 
-Build HTTP applications in Scheme. Roadrunner provides routing, request
-accessors, response constructors and static files, with HTML rendered by
-Ocotillo's existing SXML serializer.
+## Overview
 
-```scheme
-(import (scheme base) (roadrunner))
+Enter a name and click **Greet**. The browser calls a Scheme procedure on
+the server and displays its reply without reloading the page.
 
-(serve
-  (make-app
-    (get "/" (lambda (request)
-              (sxml-response '(html (body (h1 "Hello from Scheme"))))))))
+<!-- overview -->
+
+Save this as `app.scm` and run it with [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv run --with 'ocotillo-roadrunner[reactive]' roadrunner dev app.scm
 ```
 
-## Using Roadrunner
-
-- [Getting started](getting-started.md) installs the package and runs a small server.
-- [HTTP applications](http.md) covers routing, parameters, static assets, response construction and deployment boundaries.
-- [Pages and services](rpc.md) shows how to put browser handlers beside SXML and call server procedures.
-- [Build and deploy](deployment.md) covers source reload and production artifacts.
-- [API reference](api-reference.md) is generated from the library's Scribble comments.
-- [Testing and releases](development.md) describes local checks and distribution.
-
-Browser scripting is optional. See [Server and browser Scheme](staging.md) for a clickable counter.
+Open [the greeting page](http://127.0.0.1:8000/). To follow the request
+from the button to the server, see [Calling a service](rpc.md).
