@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-31
+
 ### Breaking changes
 
 - The reactive extra now requires Ocotillo Reactive 0.9.0. Replace
