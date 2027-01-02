@@ -1,6 +1,6 @@
 [project]
 name = "ocotillo-roadrunner"
-version = "0.3.0"
+version = "0.3.1"
 description = "Scheme-native HTTP applications and SXML responses for Ocotillo"
 readme = "README.md"
 license = "MIT"

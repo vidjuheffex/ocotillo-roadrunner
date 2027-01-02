@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.1 - 2027-01-02
+
 - Require Ocotillo Scheme 0.17.3 or later to show Scheme source locations
   and error arguments in the development overlay on startup failures.
 
