@@ -8,6 +8,7 @@ import traceback
 from pathlib import Path
 
 import uvicorn
+from ocotillo.cli_errors import diagnostic
 from ocotillo.lang.read import LocatedSourceReader
 from starlette.applications import Starlette
 from starlette.responses import HTMLResponse, JSONResponse, Response
@@ -225,8 +226,8 @@ def run():
     try:
         ocotillo.run(os.environ["RR_DEV_ENTRY"], [], library_path=sys.argv[1:])
     except Exception as exc:
+        message = diagnostic(exc, os.environ["RR_DEV_ENTRY"])
         traceback.print_exc()
-        message = "".join(traceback.format_exception_only(exc))[-4000:]
         address = Path(os.environ["RR_DEV_ADDRESS"])
         port = (
             int(address.read_text())
@@ -242,7 +243,7 @@ def run():
             )
 
         app = Starlette(routes=[Route("/{path:path}", failure)])
-        install(app, message)
+        install(app, message[:4000])
         uvicorn.run(
             app, host="127.0.0.1", port=port, proxy_headers=False, access_log=False
         )

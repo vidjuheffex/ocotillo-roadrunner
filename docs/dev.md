@@ -20,7 +20,9 @@ outputs, Python caches and `node_modules`. Static files are read on request.
 Restarting clears in-memory server state.
 
 On loopback, Roadrunner reserves `/_rr/dev.js` and `/_rr/dev.json` for
-reloads and diagnostics. Errors in browser handlers and setup code point to
+reloads and diagnostics. For startup errors, the overlay shows Ocotillo's
+Scheme error message, arguments and available source locations. The terminal
+keeps the Python traceback. Errors in browser handlers and setup code point to
 the corresponding Scheme form when possible. Repeated forms can share a
 location. Library errors may point to generated JavaScript. Packaged builds
 and ordinary `ocotillo` runs omit this tooling.

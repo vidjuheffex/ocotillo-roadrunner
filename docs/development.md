@@ -90,7 +90,7 @@ With Node installed, run the same Reactive program on Python and JavaScript.
 uv run --locked --extra reactive python tools/check-reactive.py
 ```
 
-Ocotillo 0.16.6 supports the identifier macros and mutable library variables
+Ocotillo 0.17.3 supports the identifier macros and mutable library variables
 used by Reactive. The probe checks reads, assignments, computed values,
 watch notifications, undo and watcher disposal. The optional
 `reactive` extra pins `ocotillo-reactive==0.9.0`.

@@ -156,7 +156,7 @@ requires-dist = [
     { name = "markdown-it-py", marker = "extra == 'content'", specifier = ">=4,<5" },
     { name = "ocotillo-css", specifier = "==0.2.0" },
     { name = "ocotillo-reactive", marker = "extra == 'reactive'", specifier = "==0.9.0" },
-    { name = "ocotillo-scheme", specifier = ">=0.16.6" },
+    { name = "ocotillo-scheme", specifier = ">=0.17.3" },
     { name = "pygments", marker = "extra == 'content'", specifier = ">=2.19,<3" },
     { name = "pyyaml", marker = "extra == 'content'", specifier = ">=6,<7" },
     { name = "starlette", specifier = ">=0.49.1,<2" },

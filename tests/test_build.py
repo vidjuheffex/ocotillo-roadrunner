@@ -250,6 +250,16 @@ class BuildTests(unittest.TestCase):
             new_link = re.search(r'/_rr/[a-f0-9]+[.]css', updated)[0]
             wait_for(origin + new_link, b"color: blue;", process)
 
+    def test_dev_startup_diagnostic(self):
+        """Show the failing Scheme line and irritants in the browser overlay."""
+        port = free_port()
+        entry = self.root / "app.scm"
+        entry.write_text('(import (scheme base))\n(error "bad setting" 42)\n')
+        url = f"http://127.0.0.1:{port}/_rr/dev.json"
+        with running(self.root, "dev", entry, "--port", str(port)) as process:
+            wait_for(url, b"Error: bad setting 42", process)
+            wait_for(url, b"app.scm:2", process)
+
     def test_dev_reload(self):
         port = free_port()
         lib = self.root / "lib"

@@ -107,7 +107,7 @@ Ocotillo after expansion.
 
 ## Deploy
 
-Install Roadrunner with Ocotillo 0.16.6 or later. Use a
+Install Roadrunner with Ocotillo 0.17.3 or later. Use a
 [production build](deployment.md) or supply the Scheme libraries needed
 when starting from source. Allow external module
 scripts from your origin and serve any explicit native imports separately.
